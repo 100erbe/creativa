@@ -133,6 +133,9 @@ export const colorMapa = {
   sombra: "rgb(32 36 53 / 0.45)",
 };
 
+// Barras de sistema en la PWA de Android: la barra superior toma el <meta name="theme-color">
+// (colorMarca en admin, marcaEmpleado.fondo en /app/*); la barra de navegación inferior toma el
+// `theme_color` del manifest, que se deja en blanco (fondo.superficie) para que sea igual en ambas vistas.
 export const colorMarca = fondo.marca;
 
 /**
