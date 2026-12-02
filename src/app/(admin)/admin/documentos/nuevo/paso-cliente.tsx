@@ -1,16 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PasosDocumento } from "@/components/admin/pasos-documento";
 import { BotonSalirBorrador } from "@/components/admin/boton-salir-borrador";
 import { Boton } from "@/components/ui/boton";
 import { Icono } from "@/components/ui/iconos";
+import { CAMPO } from "@/components/ui/panel-busqueda";
 import { cn } from "@/lib/cn";
-import { ETIQUETA_TIPO } from "@/lib/documentos";
+import { ETIQUETA_TIPO, faltaFormaPagoDocumento, requiereFormaPago } from "@/lib/documentos";
 import { TIPOS_CLIENTE, TIPOS_DOCUMENTO_ID } from "@/lib/clientes";
 import { crearClienteRapido } from "../../clientes/acciones";
-import { cambiarCliente, cambiarTipo, crearBorrador, type TipoNuevoDocumento } from "./acciones";
+import {
+  actualizarFormaPagoBorrador,
+  cambiarCliente,
+  cambiarTipo,
+  crearBorrador,
+  type TipoNuevoDocumento,
+} from "./acciones";
 import { desenvolver } from "@/lib/accion";
 
 type Cliente = {
@@ -18,6 +26,12 @@ type Cliente = {
   razon_social: string;
   nombre_comercial: string | null;
   numero_documento: string | null;
+  forma_pago_id?: number | null;
+};
+
+type FormaPagoOpcion = {
+  id: number;
+  nombre: string;
 };
 
 const TIPOS: { valor: TipoNuevoDocumento; descripcion: string }[] = [
@@ -28,13 +42,15 @@ const TIPOS: { valor: TipoNuevoDocumento; descripcion: string }[] = [
 
 export function PasoCliente({
   clientes: clientesIniciales,
+  formasPago,
   documento,
   tipoInicial,
   clienteInicialId,
 }: {
   clientes: Cliente[];
+  formasPago: FormaPagoOpcion[];
   /** Si viene, estamos cambiando el tipo o el cliente de un borrador ya creado. */
-  documento?: { id: number; tipo: string; cliente_id: number; tipoFijo: boolean };
+  documento?: { id: number; tipo: string; cliente_id: number; forma_pago_id: number | null; tipoFijo: boolean };
   tipoInicial?: TipoNuevoDocumento;
   /** Cliente ya elegido (se llega desde su ficha). */
   clienteInicialId?: number;
@@ -46,9 +62,12 @@ export function PasoCliente({
     tipoInicial ?? (TIPOS.find((t) => t.valor === documento?.tipo)?.valor || "presupuesto"),
   );
   const tipoEditable = !documento?.tipoFijo;
-  const [seleccionado, setSeleccionado] = useState<Cliente | null>(
-    clientesIniciales.find((c) => c.id === (documento?.cliente_id ?? clienteInicialId)) ?? null,
-  );
+  const clienteInicial = clientesIniciales.find((c) => c.id === (documento?.cliente_id ?? clienteInicialId)) ?? null;
+  const [seleccionado, setSeleccionado] = useState<Cliente | null>(clienteInicial);
+  const [formaPagoId, setFormaPagoId] = useState<string>(() => {
+    const inicial = documento?.forma_pago_id ?? clienteInicial?.forma_pago_id ?? null;
+    return inicial ? String(inicial) : "";
+  });
   const [creando, setCreando] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,24 +80,38 @@ export function PasoCliente({
 
   function elegir(c: Cliente) {
     setSeleccionado(c);
+    if (c.forma_pago_id) setFormaPagoId(String(c.forma_pago_id));
     cerrar();
   }
 
   const tipoMostrado = tipoEditable ? tipo : (documento?.tipo ?? tipo);
   const etiquetaTipo = ETIQUETA_TIPO[tipoMostrado] ?? "documento";
   const femenino = tipoMostrado === "factura" || tipoMostrado === "rectificativa";
+  const pideFormaPago = requiereFormaPago(tipoMostrado);
+  const faltaFormaPago = faltaFormaPagoDocumento(tipoMostrado, formaPagoId);
 
   function continuar() {
     if (!seleccionado) return;
+    const formaPagoNum = formaPagoId ? Number(formaPagoId) : null;
     setError(null);
     iniciar(async () => {
       try {
         if (documento) {
-          if (tipoEditable && tipo !== documento.tipo) await desenvolver(cambiarTipo(documento.id, tipo));
-          if (seleccionado.id !== documento.cliente_id) await desenvolver(cambiarCliente(documento.id, seleccionado.id));
+          let formaActualizada = false;
+          if (tipoEditable && tipo !== documento.tipo) {
+            await desenvolver(cambiarTipo(documento.id, tipo, pideFormaPago ? formaPagoNum : undefined));
+            if (pideFormaPago) formaActualizada = true;
+          }
+          if (seleccionado.id !== documento.cliente_id) {
+            await desenvolver(cambiarCliente(documento.id, seleccionado.id, pideFormaPago ? formaPagoNum : undefined));
+            if (pideFormaPago) formaActualizada = true;
+          }
+          if (pideFormaPago && !formaActualizada && formaPagoNum !== documento.forma_pago_id) {
+            await desenvolver(actualizarFormaPagoBorrador(documento.id, formaPagoNum));
+          }
           router.push(`/admin/documentos/nuevo?documento=${documento.id}`);
         } else {
-          const id = await desenvolver(crearBorrador(seleccionado.id, tipo));
+          const id = await desenvolver(crearBorrador(seleccionado.id, tipo, pideFormaPago ? formaPagoNum : undefined));
           // replace: el paso 1 sin documento no debe quedar en el historial, o el botón "atrás"
           // del navegador volvería a él y "Continuar" crearía otra borrador duplicado.
           router.replace(`/admin/documentos/nuevo?documento=${id}`);
@@ -225,6 +258,54 @@ export function PasoCliente({
             setCreando(false);
           }}
         />
+      )}
+
+      {pideFormaPago && (
+        <div className="flex flex-col gap-esp2">
+          <label htmlFor="forma-pago-nuevo" className="text-xs font-medium text-texto-secundario">
+            Forma de pago (obligatoria al emitir)
+          </label>
+          <select
+            id="forma-pago-nuevo"
+            value={formaPagoId}
+            onChange={(e) => {
+              setFormaPagoId(e.target.value);
+              setError(null);
+            }}
+            className={cn(CAMPO, faltaFormaPago && "bg-fondo-aviso-sutil ring-2 ring-borde-aviso")}
+          >
+            <option value="">Sin especificar (elegir antes de emitir)</option>
+            {formasPago.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.nombre}
+              </option>
+            ))}
+          </select>
+          {faltaFormaPago && (
+            <div
+              role="status"
+              className="flex items-start gap-esp2 rounded-md border border-borde-aviso bg-fondo-aviso-sutil px-esp3 py-esp2 text-xs text-texto-primario"
+            >
+              <Icono nombre="alerta" size={16} className="mt-0.5 shrink-0 text-texto-aviso" />
+              <p>
+                {formasPago.length === 0 ? (
+                  <>
+                    No hay formas de pago configuradas.{" "}
+                    <Link href="/admin/ajustes/pagos" className="font-medium text-texto-marca hover:underline">
+                      Añade una en Ajustes
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  <>
+                    <strong className="font-semibold text-texto-aviso">Falta la forma de pago.</strong> Puedes guardar
+                    el borrador sin ella, pero tendrás que elegirla antes de emitir la factura.
+                  </>
+                )}
+              </p>
+            </div>
+          )}
+        </div>
       )}
 
       {error && <p className="text-sm text-texto-peligro">{error}</p>}

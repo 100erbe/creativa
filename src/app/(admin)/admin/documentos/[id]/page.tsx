@@ -12,6 +12,7 @@ import {
   ETIQUETA_ESTADO_DOC,
   ETIQUETA_TIPO,
   clasificarAgingCobro,
+  faltaFormaPagoDocumento,
   reglaVencimiento,
   validezVencida,
   type CausaRectificacion,
@@ -21,6 +22,8 @@ import { componerDireccion } from "@/lib/direccion";
 import { formatoCantidad, nombreArchivo, precioUnitarioImpreso } from "@/lib/documento-impresion";
 import {
   AccionesDocumento,
+  AvisoFormaPagoDocumento,
+  BarraMovilBorrador,
   BotonSalirConCondiciones,
   CondicionesDocumento,
   Cobros,
@@ -267,8 +270,10 @@ export default async function PaginaDocumento({
         ? "Origen"
         : (ETIQUETA_TIPO[tipo] ?? tipo);
 
+  const faltaFormaPagoInicial = esBorrador && faltaFormaPagoDocumento(doc.tipo, doc.forma_pago_id);
+
   return (
-    <ProveedorCondiciones>
+    <ProveedorCondiciones faltaFormaPagoInicial={faltaFormaPagoInicial}>
     <DetailLayout
       className={esBorrador ? "flex flex-col gap-esp6 pb-24 xl:pb-0" : "flex flex-col gap-esp6"}
       claseCabecera="flex flex-col gap-esp2"
@@ -359,6 +364,7 @@ export default async function PaginaDocumento({
             )}
           </p>
         )}
+        {esBorrador && <AvisoFormaPagoDocumento />}
         {limiteRectificacion &&
           (limiteRectificacion.rectificado > 0.005 || limiteRectificacion.excede || limiteRectificacion.noCuadra) && (
           <div
@@ -661,7 +667,12 @@ export default async function PaginaDocumento({
           </Tarjeta>
 
           {esBorrador && (
-            <Tarjeta disposicion="libre" relleno="ninguno" className="flex flex-col gap-esp3 px-esp6 py-esp5">
+            <Tarjeta
+              id="condiciones"
+              disposicion="libre"
+              relleno="ninguno"
+              className="scroll-mt-esp4 flex flex-col gap-esp3 px-esp6 py-esp5"
+            >
               <h2 className="text-titulo-panel text-texto-primario">Condiciones</h2>
               <CondicionesDocumento
                 documentoId={doc.id}
@@ -679,6 +690,7 @@ export default async function PaginaDocumento({
                   plazoDias: doc.plazo_dias,
                   validoHasta: doc.valido_hasta,
                   formaPagoId: doc.forma_pago_id,
+                  textoFormaPago: doc.texto_forma_pago,
                   retencionPct: Number(doc.retencion_pct),
                   campana: doc.campana,
                   descripcion: doc.descripcion,
@@ -745,20 +757,7 @@ export default async function PaginaDocumento({
       </div>
 
       {/* Móvil: el resumen y el botón de emitir quedan al pie, sin tener que recorrer toda la página. */}
-      {esBorrador && (
-        <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-esp3 border-t border-borde-default bg-fondo-superficie px-esp4 pt-esp3 pb-[calc(env(safe-area-inset-bottom)+12px)] shadow-elevado xl:hidden print:hidden">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-texto-terciario">Total</p>
-            <p className="text-lg font-semibold leading-tight text-texto-primario">{euros(Number(doc.total))}</p>
-          </div>
-          <a
-            href="#acciones"
-            className="inline-flex h-11 items-center rounded-md bg-fondo-marca px-esp5 text-sm font-medium text-texto-sobre-marca transition-colors duration-rapida ease-suave hover:bg-fondo-marca-hover active:scale-press"
-          >
-            Revisar y emitir
-          </a>
-        </div>
-      )}
+      {esBorrador && <BarraMovilBorrador total={euros(Number(doc.total))} />}
     </DetailLayout>
     </ProveedorCondiciones>
   );

@@ -13,7 +13,13 @@ import { useAccion } from "@/lib/use-accion";
 import { BotonCompartir } from "./boton-compartir";
 import { hoy, ContextoCondiciones } from "./condiciones-documento";
 
-export { ProveedorCondiciones, BotonSalirConCondiciones, CondicionesDocumento } from "./condiciones-documento";
+export {
+  AvisoFormaPagoDocumento,
+  BarraMovilBorrador,
+  BotonSalirConCondiciones,
+  CondicionesDocumento,
+  ProveedorCondiciones,
+} from "./condiciones-documento";
 export { Cobros } from "./cobros-documento";
 export { RevisionDocumento } from "./revision-documento";
 
@@ -57,6 +63,8 @@ export function AccionesDocumento({
   const { router, pendiente, error, ejecutar } = useAccion();
   const condiciones = useContext(ContextoCondiciones);
   const guardarCondiciones = condiciones?.guardarPendiente ?? null;
+  const faltaFormaPago = condiciones?.faltaFormaPago ?? false;
+  const enfocarFormaPago = condiciones?.enfocarFormaPago;
   const [fecha, setFecha] = useState(hoy());
   const [claveMotivo, setClaveMotivo] = useState("");
   const [detalleMotivo, setDetalleMotivo] = useState("");
@@ -153,8 +161,28 @@ export function AccionesDocumento({
             />
           </label>
 
-          {!confirmarEmision ? (
-            <Boton onClick={() => setConfirmarEmision(true)} disabled={pendiente}>
+          {faltaFormaPago && (
+            <div
+              role="alert"
+              className="flex flex-col gap-esp2 rounded-md border border-borde-aviso bg-fondo-aviso-sutil px-esp3 py-esp3"
+            >
+              <p className="text-xs font-medium text-texto-primario">
+                Falta la forma de pago. Elige una en «Condiciones» para poder emitir la factura.
+              </p>
+              {enfocarFormaPago && (
+                <button
+                  type="button"
+                  onClick={enfocarFormaPago}
+                  className="w-fit text-xs font-medium text-texto-marca hover:underline"
+                >
+                  Ir a forma de pago
+                </button>
+              )}
+            </div>
+          )}
+
+          {!confirmarEmision || faltaFormaPago ? (
+            <Boton onClick={() => setConfirmarEmision(true)} disabled={pendiente || faltaFormaPago}>
               <Icono nombre="check" size={16} />
               Emitir {etiquetaTipo.toLowerCase()}
             </Boton>

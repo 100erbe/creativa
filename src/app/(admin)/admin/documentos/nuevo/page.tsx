@@ -22,17 +22,27 @@ export default async function PaginaNuevoDocumento({
     (
       await supabase
         .from("clientes")
-        .select("id, razon_social, nombre_comercial, numero_documento")
+        .select("id, razon_social, nombre_comercial, numero_documento, forma_pago_id")
         .eq("activo", true)
         .order("razon_social")
+    ).data ?? [];
+
+  const cargarFormasPago = async () =>
+    (
+      await supabase
+        .from("formas_pago")
+        .select("id, nombre")
+        .order("nombre")
     ).data ?? [];
 
   // Sin documento todavía → Paso 1: tipo + cliente.
   if (!documento) {
     const tipoInicial = (["presupuesto", "albaran", "factura"] as const).find((t) => t === tipo);
+    const [clientes, formasPago] = await Promise.all([cargarClientes(), cargarFormasPago()]);
     return (
       <PasoCliente
-        clientes={await cargarClientes()}
+        clientes={clientes}
+        formasPago={formasPago}
         tipoInicial={tipoInicial as TipoNuevoDocumento}
         clienteInicialId={Number(clienteParam) || undefined}
       />
@@ -43,7 +53,7 @@ export default async function PaginaNuevoDocumento({
   const { data: doc } = await supabase
     .from("documentos")
     .select(
-      "id, tipo, estado, cliente_id, documento_origen_id, suma_lineas, descuento_global_pct, descuento_global_importe, descuento_global_texto, importe_descuento, base_imponible, cuota_iva, total, campana_id, clientes(razon_social, nombre_comercial, descuento_habitual)",
+      "id, tipo, estado, cliente_id, documento_origen_id, forma_pago_id, suma_lineas, descuento_global_pct, descuento_global_importe, descuento_global_texto, importe_descuento, base_imponible, cuota_iva, total, campana_id, clientes(razon_social, nombre_comercial, descuento_habitual)",
     )
     .eq("id", documentoId)
     .maybeSingle();
@@ -82,13 +92,16 @@ export default async function PaginaNuevoDocumento({
 
   // Paso 1 de nuevo: cambiar el cliente del borrador.
   if (paso === "cliente") {
+    const [clientes, formasPago] = await Promise.all([cargarClientes(), cargarFormasPago()]);
     return (
       <PasoCliente
-        clientes={await cargarClientes()}
+        clientes={clientes}
+        formasPago={formasPago}
         documento={{
           id: doc.id,
           tipo: doc.tipo,
           cliente_id: doc.cliente_id,
+          forma_pago_id: doc.forma_pago_id,
           // Una factura convertida o una versión de presupuesto conserva su tipo.
           tipoFijo: doc.documento_origen_id != null || !["presupuesto", "albaran", "factura"].includes(doc.tipo),
         }}

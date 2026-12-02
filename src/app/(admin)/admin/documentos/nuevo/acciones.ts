@@ -55,89 +55,164 @@ async function condicionesCliente(supabase: Awaited<ReturnType<typeof createClie
   };
 }
 
-/** Paso 1 → 2: crea el borrador del tipo elegido con la serie por defecto. */
-export const crearBorrador = accion(async (clienteId: number, tipo: TipoNuevoDocumento = "presupuesto") => {
-  await exigirAdmin();
-  if (!TIPOS_PERMITIDOS.includes(tipo)) throw new Error("Tipo de documento no válido.");
-  const supabase = await createClient();
-
-  const { data: serie, error: errorSerie } = await supabase
-    .from("series")
-    .select("id")
-    .eq("tipo", tipo)
-    .eq("por_defecto", true)
-    .single();
-  if (errorSerie || !serie) {
-    throw new Error(`No hay una serie por defecto configurada para ${tipo}.`);
+/** Comprueba que la forma de pago elegida existe en el catálogo. */
+async function validarFormaPago(supabase: Awaited<ReturnType<typeof createClient>>, formaPagoId: number) {
+  if (!Number.isInteger(formaPagoId) || formaPagoId <= 0) {
+    throw new Error("Forma de pago no válida.");
   }
+  const { data } = await supabase.from("formas_pago").select("id").eq("id", formaPagoId).maybeSingle();
+  if (!data) throw new Error("La forma de pago elegida no existe.");
+  return data.id;
+}
 
-  const condiciones = await condicionesCliente(supabase, clienteId);
-  const { data, error } = await supabase
-    .from("documentos")
-    .insert({ tipo, serie_id: serie.id, cliente_id: clienteId, ...condiciones })
-    .select("id")
-    .single();
-  if (error) throw new Error(error.message);
+/** Paso 1 → 2: crea el borrador del tipo elegido con la serie por defecto. */
+export const crearBorrador = accion(
+  async (clienteId: number, tipo: TipoNuevoDocumento = "presupuesto", formaPagoId?: number | null) => {
+    await exigirAdmin();
+    if (!TIPOS_PERMITIDOS.includes(tipo)) throw new Error("Tipo de documento no válido.");
+    const supabase = await createClient();
 
-  refrescar();
-  return data.id as number;
-});
+    const { data: serie, error: errorSerie } = await supabase
+      .from("series")
+      .select("id")
+      .eq("tipo", tipo)
+      .eq("por_defecto", true)
+      .single();
+    if (errorSerie || !serie) {
+      throw new Error(`No hay una serie por defecto configurada para ${tipo}.`);
+    }
+
+    const condiciones = await condicionesCliente(supabase, clienteId);
+    const formaPagoFinal = formaPagoId ?? condiciones.forma_pago_id;
+    if (formaPagoFinal != null) {
+      await validarFormaPago(supabase, formaPagoFinal);
+    }
+
+    const { data, error } = await supabase
+      .from("documentos")
+      .insert({ tipo, serie_id: serie.id, cliente_id: clienteId, ...condiciones, forma_pago_id: formaPagoFinal })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+
+    refrescar();
+    return data.id as number;
+  },
+);
 
 /**
  * Cambia el tipo de un borrador (presupuesto ↔ albarán ↔ factura) manteniendo líneas y cliente.
  * Es seguro porque el número se asigna al emitir. No vale para documentos que vienen de otro
  * (una factura convertida o una versión de presupuesto), que deben conservar su tipo.
  */
-export const cambiarTipo = accion(async (documentoId: number, tipo: TipoNuevoDocumento) => {
+export const cambiarTipo = accion(
+  async (documentoId: number, tipo: TipoNuevoDocumento, formaPagoId?: number | null) => {
+    await exigirAdmin();
+    if (!TIPOS_PERMITIDOS.includes(tipo)) throw new Error("Tipo de documento no válido.");
+    const supabase = await createClient();
+
+    const { data: doc } = await supabase
+      .from("documentos")
+      .select("tipo, estado, documento_origen_id, forma_pago_id")
+      .eq("id", documentoId)
+      .maybeSingle();
+    if (!doc) throw new Error("No se ha encontrado el documento.");
+    if (doc.tipo === tipo) return;
+    if (doc.estado !== "borrador") throw new Error("Solo se puede cambiar el tipo de un borrador.");
+    if (doc.documento_origen_id) {
+      throw new Error("Este documento viene de otro (conversión o versión) y no puede cambiar de tipo.");
+    }
+    if (!(TIPOS_PERMITIDOS as string[]).includes(doc.tipo)) {
+      throw new Error("Este tipo de documento no se puede cambiar.");
+    }
+
+    const formaPagoFinal = formaPagoId !== undefined ? formaPagoId : doc.forma_pago_id;
+    if (formaPagoFinal != null) {
+      await validarFormaPago(supabase, formaPagoFinal);
+    }
+
+    const { data: serie } = await supabase
+      .from("series")
+      .select("id")
+      .eq("tipo", tipo)
+      .eq("por_defecto", true)
+      .maybeSingle();
+    if (!serie) throw new Error(`No hay una serie por defecto configurada para ${tipo}.`);
+
+    const cambioFormaPago = formaPagoFinal !== doc.forma_pago_id;
+    const { error } = await supabase
+      .from("documentos")
+      .update({
+        tipo,
+        serie_id: serie.id,
+        ...(cambioFormaPago ? { forma_pago_id: formaPagoFinal, texto_forma_pago: null, plazo_dias: null } : {}),
+        // Un presupuesto tiene «válido hasta»; los demás, vencimiento: se limpia lo que ya no aplica.
+        ...(tipo === "presupuesto" ? { fecha_vencimiento: null, plazo_dias: null } : { valido_hasta: null }),
+      })
+      .eq("id", documentoId)
+      .eq("estado", "borrador");
+    if (error) throw new Error(error.message);
+    refrescar(documentoId);
+  },
+);
+
+/** "Cambiar" cliente de un borrador ya creado (mantiene las líneas). */
+export const cambiarCliente = accion(
+  async (documentoId: number, clienteId: number, formaPagoId?: number | null) => {
+    await exigirAdmin();
+    const supabase = await createClient();
+
+    const { data: doc } = await supabase
+      .from("documentos")
+      .select("tipo, estado, forma_pago_id")
+      .eq("id", documentoId)
+      .maybeSingle();
+    if (!doc) throw new Error("No se ha encontrado el documento.");
+    if (doc.estado !== "borrador") throw new Error("Solo se puede cambiar el cliente de un borrador.");
+
+    const condiciones = await condicionesCliente(supabase, clienteId);
+    const formaPagoFinal =
+      formaPagoId !== undefined
+        ? formaPagoId
+        : (condiciones.forma_pago_id ?? (doc.tipo === "factura" ? doc.forma_pago_id : null));
+    if (formaPagoFinal != null) {
+      await validarFormaPago(supabase, formaPagoFinal);
+    }
+
+    const cambioFormaPago = formaPagoFinal !== doc.forma_pago_id;
+    const { error } = await supabase
+      .from("documentos")
+      .update({
+        cliente_id: clienteId,
+        ...condiciones,
+        forma_pago_id: formaPagoFinal,
+        ...(cambioFormaPago ? { texto_forma_pago: null, plazo_dias: null } : {}),
+      })
+      .eq("id", documentoId)
+      .eq("estado", "borrador");
+    if (error) throw new Error(error.message);
+    refrescar(documentoId);
+  },
+);
+
+/** Actualiza la forma de pago de un borrador desde el paso 1. */
+export const actualizarFormaPagoBorrador = accion(async (documentoId: number, formaPagoId: number | null) => {
   await exigirAdmin();
-  if (!TIPOS_PERMITIDOS.includes(tipo)) throw new Error("Tipo de documento no válido.");
   const supabase = await createClient();
+  const validada = formaPagoId != null ? await validarFormaPago(supabase, formaPagoId) : null;
 
   const { data: doc } = await supabase
     .from("documentos")
-    .select("tipo, estado, documento_origen_id")
+    .select("estado, forma_pago_id")
     .eq("id", documentoId)
     .maybeSingle();
   if (!doc) throw new Error("No se ha encontrado el documento.");
-  if (doc.tipo === tipo) return;
-  if (doc.estado !== "borrador") throw new Error("Solo se puede cambiar el tipo de un borrador.");
-  if (doc.documento_origen_id) {
-    throw new Error("Este documento viene de otro (conversión o versión) y no puede cambiar de tipo.");
-  }
-  if (!(TIPOS_PERMITIDOS as string[]).includes(doc.tipo)) {
-    throw new Error("Este tipo de documento no se puede cambiar.");
-  }
-
-  const { data: serie } = await supabase
-    .from("series")
-    .select("id")
-    .eq("tipo", tipo)
-    .eq("por_defecto", true)
-    .maybeSingle();
-  if (!serie) throw new Error(`No hay una serie por defecto configurada para ${tipo}.`);
+  if (doc.estado !== "borrador") throw new Error("Solo se puede editar un borrador.");
+  if (doc.forma_pago_id === validada) return;
 
   const { error } = await supabase
     .from("documentos")
-    .update({
-      tipo,
-      serie_id: serie.id,
-      // Un presupuesto tiene «válido hasta»; los demás, vencimiento: se limpia lo que ya no aplica.
-      ...(tipo === "presupuesto" ? { fecha_vencimiento: null, plazo_dias: null } : { valido_hasta: null }),
-    })
-    .eq("id", documentoId)
-    .eq("estado", "borrador");
-  if (error) throw new Error(error.message);
-  refrescar(documentoId);
-});
-
-/** "Cambiar" cliente de un borrador ya creado (mantiene las líneas). */
-export const cambiarCliente = accion(async (documentoId: number, clienteId: number) => {
-  await exigirAdmin();
-  const supabase = await createClient();
-  const condiciones = await condicionesCliente(supabase, clienteId);
-  const { error } = await supabase
-    .from("documentos")
-    .update({ cliente_id: clienteId, ...condiciones })
+    .update({ forma_pago_id: validada, texto_forma_pago: null, plazo_dias: null })
     .eq("id", documentoId)
     .eq("estado", "borrador");
   if (error) throw new Error(error.message);

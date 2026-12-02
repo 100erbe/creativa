@@ -346,12 +346,24 @@ export const guardarCabecera = accion(async (documentoId: number, d: DatosCabece
 
   // Solo vale un plazo que la forma de pago elegida ofrezca.
   let plazo: number | null = null;
-  if (d.plazoDias && d.formaPagoId) {
-    const { data: forma } = await supabase.from("formas_pago").select("plazos_dias").eq("id", d.formaPagoId).maybeSingle();
-    if (forma?.plazos_dias.includes(d.plazoDias)) plazo = d.plazoDias;
+  if (d.formaPagoId != null) {
+    if (!Number.isInteger(d.formaPagoId) || d.formaPagoId <= 0) {
+      throw new Error("Forma de pago no válida.");
+    }
+    const { data: forma } = await supabase
+      .from("formas_pago")
+      .select("id, plazos_dias")
+      .eq("id", d.formaPagoId)
+      .maybeSingle();
+    if (!forma) throw new Error("La forma de pago elegida no existe.");
+    if (d.plazoDias && forma.plazos_dias.includes(d.plazoDias)) plazo = d.plazoDias;
   }
 
-  const { data: doc } = await supabase.from("documentos").select("fecha, estado").eq("id", documentoId).maybeSingle();
+  const { data: doc } = await supabase
+    .from("documentos")
+    .select("fecha, estado")
+    .eq("id", documentoId)
+    .maybeSingle();
   if (!doc) throw new Error("No se ha encontrado el documento.");
   if (doc.estado !== "borrador") throw new Error("Solo se pueden editar los documentos en borrador.");
   if (d.fechaVencimiento && d.fechaVencimiento < doc.fecha) {

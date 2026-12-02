@@ -80,6 +80,22 @@ export function textoFormaPago(plantilla: string, plazoDias: number | null, venc
   return plantilla.replace("{plazo}", plazoDias ? `a ${plazoDias} días fecha factura` : `antes del ${d}/${m}/${a}`);
 }
 
+/** Las facturas exigen una forma de pago antes de crearse/emitirse. */
+export function requiereFormaPago(tipo: string): boolean {
+  return tipo === "factura";
+}
+
+/** True si el documento exige forma de pago y todavía no tiene una elegida. */
+export function faltaFormaPagoDocumento(tipo: string, formaPagoId: number | string | null | undefined): boolean {
+  if (!requiereFormaPago(tipo)) return false;
+  if (typeof formaPagoId === "number") return !Number.isInteger(formaPagoId) || formaPagoId <= 0;
+  if (typeof formaPagoId === "string") {
+    const n = Number(formaPagoId);
+    return !formaPagoId.trim() || !Number.isInteger(n) || n <= 0;
+  }
+  return true;
+}
+
 export const ETIQUETA_TIPO: Record<string, string> = {
   presupuesto: "Presupuesto",
   albaran: "Albarán",

@@ -1,9 +1,18 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Boton } from "@/components/ui/boton";
+import { Icono } from "@/components/ui/iconos";
 import { BotonSalirBorrador } from "@/components/admin/boton-salir-borrador";
-import { etiquetaReglaVencimiento, resolverVencimientoDefecto, type ReglaVencimiento } from "@/lib/documentos";
+import { cn } from "@/lib/cn";
+import {
+  etiquetaReglaVencimiento,
+  faltaFormaPagoDocumento,
+  requiereFormaPago,
+  resolverVencimientoDefecto,
+  type ReglaVencimiento,
+} from "@/lib/documentos";
 import { guardarCabecera } from "./acciones";
 import { CAMPO } from "@/components/ui/panel-busqueda";
 import { desenvolver } from "@/lib/accion";
@@ -14,20 +23,101 @@ import { hoyEnEspana } from "@/lib/redondeo";
 export const hoy = () => hoyEnEspana();
 
 /**
- * Cambios de «Condiciones» aún sin guardar. Las condiciones y el botón de emitir son formularios distintos:
- * gracias a este contexto, «Emitir» guarda antes lo que se haya cambiado en vez de perderlo.
+ * Cambios de «Condiciones» aún sin guardar y estado en vivo de la forma de pago.
+ * Las condiciones y el botón de emitir son formularios distintos: gracias a este contexto,
+ * «Emitir» guarda antes lo cambiado y el aviso/bloqueo reacciona al instante al elegir forma de pago.
  */
 type GuardarPendiente = (() => Promise<void>) | null;
 export const ContextoCondiciones = createContext<{
   guardarPendiente: GuardarPendiente;
   registrar: (guardar: GuardarPendiente) => void;
+  faltaFormaPago: boolean;
+  setFaltaFormaPago: (falta: boolean) => void;
+  enfocarFormaPago: () => void;
+  registrarEnfoqueFormaPago: (fn: (() => void) | null) => void;
 } | null>(null);
 
-export function ProveedorCondiciones({ children }: { children: React.ReactNode }) {
+export function ProveedorCondiciones({
+  children,
+  faltaFormaPagoInicial = false,
+}: {
+  children: React.ReactNode;
+  faltaFormaPagoInicial?: boolean;
+}) {
   const [guardarPendiente, setGuardarPendiente] = useState<GuardarPendiente>(null);
+  const [faltaFormaPago, setFaltaFormaPago] = useState(faltaFormaPagoInicial);
+  const enfoqueRef = useRef<(() => void) | null>(null);
   const registrar = useCallback((guardar: GuardarPendiente) => setGuardarPendiente(() => guardar), []);
+  const registrarEnfoqueFormaPago = useCallback((fn: (() => void) | null) => {
+    enfoqueRef.current = fn;
+  }, []);
+  const enfocarFormaPago = useCallback(() => {
+    enfoqueRef.current?.();
+  }, []);
   return (
-    <ContextoCondiciones.Provider value={{ guardarPendiente, registrar }}>{children}</ContextoCondiciones.Provider>
+    <ContextoCondiciones.Provider
+      value={{
+        guardarPendiente,
+        registrar,
+        faltaFormaPago,
+        setFaltaFormaPago,
+        enfocarFormaPago,
+        registrarEnfoqueFormaPago,
+      }}
+    >
+      {children}
+    </ContextoCondiciones.Provider>
+  );
+}
+
+/** Aviso en cabecera de borrador cuando a una factura le falta la forma de pago. */
+export function AvisoFormaPagoDocumento() {
+  const ctx = useContext(ContextoCondiciones);
+  if (!ctx?.faltaFormaPago) return null;
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center gap-esp3 rounded-lg border border-borde-aviso bg-fondo-aviso-sutil px-esp4 py-esp3"
+    >
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-borde-aviso bg-fondo-superficie text-texto-aviso">
+        <Icono nombre="alerta" size={18} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-texto-primario">Falta la forma de pago</p>
+        <p className="text-xs text-texto-secundario">
+          Es obligatorio elegir una forma de pago en «Condiciones» antes de emitir la factura.
+        </p>
+      </div>
+      <Boton type="button" tamano="s" variante="secundario" onClick={ctx.enfocarFormaPago}>
+        Elegir forma de pago
+      </Boton>
+    </div>
+  );
+}
+
+/** Barra fija inferior en móvil para borradores: lleva directo a forma de pago si falta, o a emitir. */
+export function BarraMovilBorrador({ total }: { total: string }) {
+  const ctx = useContext(ContextoCondiciones);
+  const falta = ctx?.faltaFormaPago ?? false;
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-esp3 border-t border-borde-default bg-fondo-superficie px-esp4 pt-esp3 pb-[calc(env(safe-area-inset-bottom)+12px)] shadow-elevado xl:hidden print:hidden">
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-texto-terciario">{falta ? "Falta forma de pago" : "Total"}</p>
+        <p className="text-lg font-semibold leading-tight text-texto-primario">{total}</p>
+      </div>
+      {falta ? (
+        <Boton type="button" onClick={() => ctx?.enfocarFormaPago()}>
+          Elegir forma de pago
+        </Boton>
+      ) : (
+        <a
+          href="#acciones"
+          className="inline-flex h-11 items-center rounded-md bg-fondo-marca px-esp5 text-sm font-medium text-texto-sobre-marca transition-colors duration-rapida ease-suave hover:bg-fondo-marca-hover active:scale-press"
+        >
+          Revisar y emitir
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -92,6 +182,7 @@ export function CondicionesDocumento({
     plazoDias: number | null;
     validoHasta: string | null;
     formaPagoId: number | null;
+    textoFormaPago?: string | null;
     retencionPct: number;
     campana: string | null;
     descripcion: string | null;
@@ -102,6 +193,7 @@ export function CondicionesDocumento({
   vencimientoGeneral?: ReglaVencimiento;
 }) {
   const { router, pendiente, error, ejecutar } = useAccion();
+  const refFormaPago = useRef<HTMLSelectElement>(null);
   const [guardado, setGuardado] = useState(false);
   const [fechaVencimiento, setFechaVencimiento] = useState(inicial.fechaVencimiento ?? "");
   const [plazoDias, setPlazoDias] = useState<number | null>(inicial.plazoDias);
@@ -117,6 +209,8 @@ export function CondicionesDocumento({
     "rounded-lg border border-borde-campo bg-fondo-superficie px-esp3 py-esp2 text-base text-texto-primario outline-none focus:border-borde-foco md:text-sm";
   const etiqueta = "flex flex-col gap-1 text-xs font-medium text-texto-secundario";
   const esPresupuesto = tipo === "presupuesto";
+  const pideFormaPago = requiereFormaPago(tipo);
+  const faltaFormaPago = faltaFormaPagoDocumento(tipo, formaPagoId);
   const formaSeleccionada = formasPago.find((f) => String(f.id) === formaPagoId);
   // Plazos a elegir: solo si la forma de pago es aplazada (y no en presupuestos).
   const plazosForma = esPresupuesto ? [] : (formaSeleccionada?.plazos_dias ?? []);
@@ -154,13 +248,33 @@ export function CondicionesDocumento({
     datos.notasCliente.trim() === (inicial.notasCliente ?? "");
   const claveDatos = JSON.stringify(datos);
 
-  // Se avisa a «Emitir» de que hay cambios por guardar (y de cómo guardarlos).
-  const registrar = useContext(ContextoCondiciones)?.registrar;
+  // Se avisa a «Emitir» de que hay cambios por guardar y de si falta la forma de pago.
+  const contexto = useContext(ContextoCondiciones);
+  const registrar = contexto?.registrar;
+  const setFaltaFormaPago = contexto?.setFaltaFormaPago;
+  const registrarEnfoqueFormaPago = contexto?.registrarEnfoqueFormaPago;
   useEffect(() => {
     if (!registrar) return;
     registrar(sinCambios ? null : () => desenvolver(guardarCabecera(documentoId, JSON.parse(claveDatos))));
     return () => registrar(null);
   }, [registrar, sinCambios, claveDatos, documentoId]);
+
+  useEffect(() => {
+    if (!setFaltaFormaPago) return;
+    setFaltaFormaPago(faltaFormaPago);
+    return () => setFaltaFormaPago(false);
+  }, [setFaltaFormaPago, faltaFormaPago]);
+
+  useEffect(() => {
+    if (!registrarEnfoqueFormaPago) return;
+    registrarEnfoqueFormaPago(() => {
+      const el = refFormaPago.current;
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus({ preventScroll: true });
+    });
+    return () => registrarEnfoqueFormaPago(null);
+  }, [registrarEnfoqueFormaPago]);
 
   return (
     <form
@@ -176,22 +290,51 @@ export function CondicionesDocumento({
       }}
     >
       <label className={etiqueta}>
-        Forma de pago
+        <span>Forma de pago{pideFormaPago ? " *" : ""}</span>
         <select
+          ref={refFormaPago}
+          id="forma-pago-documento"
           value={formaPagoId}
+          aria-invalid={faltaFormaPago || undefined}
           onChange={(e) => {
             setFormaPagoId(e.target.value);
             setPlazoDias(null);
           }}
-          className={CAMPO}
+          className={cn(CAMPO, faltaFormaPago && "bg-fondo-aviso-sutil ring-2 ring-borde-aviso")}
         >
-          <option value="">Sin especificar</option>
+          {pideFormaPago ? (
+            <option value="" disabled>
+              Elige una forma de pago…
+            </option>
+          ) : (
+            <option value="">Sin especificar</option>
+          )}
           {formasPago.map((f) => (
             <option key={f.id} value={f.id}>
               {f.nombre}
             </option>
           ))}
         </select>
+        {faltaFormaPago && (
+          <span role="alert" className="text-xs font-medium text-texto-aviso">
+            {formasPago.length === 0 ? (
+              <>
+                No hay formas de pago configuradas.{" "}
+                <Link href="/admin/ajustes/pagos" className="text-texto-marca hover:underline">
+                  Añade una en Ajustes
+                </Link>
+                .
+              </>
+            ) : (
+              "Obligatorio antes de emitir la factura."
+            )}
+          </span>
+        )}
+        {faltaFormaPago && inicial.textoFormaPago && (
+          <span className="text-xs font-normal text-texto-terciario">
+            Texto anterior: «{inicial.textoFormaPago}».
+          </span>
+        )}
       </label>
       <div className="grid grid-cols-2 gap-esp3">
         {esPresupuesto ? (
