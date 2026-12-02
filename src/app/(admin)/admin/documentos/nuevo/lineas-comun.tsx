@@ -13,6 +13,10 @@ export type Cabecera = {
   descuento_habitual: number;
   suma_lineas: number;
   descuento_global_pct: number;
+  /** Importe fijo del descuento global en € (null = va en %). */
+  descuento_global_importe: number | null;
+  descuento_global_texto: string | null;
+  importe_descuento: number;
   base_imponible: number;
   cuota_iva: number;
   total: number;

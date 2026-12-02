@@ -32,6 +32,7 @@ import { DetailLayout } from "@/components/shared/detail-layout";
 import { Tarjeta } from "@/components/ui/tarjeta";
 import { BloqueMargen } from "@/components/ui/bloque-margen";
 import { resumirMargen } from "@/lib/margen";
+import { FilaDescuentoGlobal } from "@/components/admin/fila-descuento-global";
 
 export const dynamic = "force-dynamic";
 
@@ -75,6 +76,11 @@ export default async function PaginaDocumento({
   if (!doc) notFound();
 
   const esBorrador = doc.estado === "borrador";
+  const etiquetaDescuento =
+    doc.descuento_global_texto?.trim() ||
+    (doc.descuento_global_importe != null
+      ? "Descuento"
+      : `Descuento (${formatoCantidad(Number(doc.descuento_global_pct))}%)`);
   // Facturas y rectificativas emitidas llevan cobros (en la rectificativa, devoluciones o compensaciones).
   const cobrable = (doc.tipo === "factura" || doc.tipo === "rectificativa") && !esBorrador;
   const esRectificativa = doc.tipo === "rectificativa";
@@ -524,6 +530,28 @@ export default async function PaginaDocumento({
               {filasLineas.length === 0 && (
                 <p className="py-esp4 text-sm text-texto-terciario">Este documento no tiene líneas.</p>
               )}
+              {/* Línea de descuento global: editable en el borrador, informativa una vez emitido */}
+              {esBorrador && filasLineas.length > 0 ? (
+                <FilaDescuentoGlobal
+                  key={`dto-${doc.descuento_global_pct}-${doc.descuento_global_importe ?? ""}-${doc.descuento_global_texto ?? ""}-${doc.importe_descuento}`}
+                  documentoId={doc.id}
+                  pct={Number(doc.descuento_global_pct)}
+                  importeFijo={doc.descuento_global_importe == null ? null : Number(doc.descuento_global_importe)}
+                  textoGuardado={doc.descuento_global_texto}
+                  aplicado={Number(doc.importe_descuento)}
+                  rejilla="md:grid-cols-[1fr_90px_90px_60px_100px]"
+                  conAccion={false}
+                />
+              ) : (
+                Number(doc.importe_descuento) !== 0 && (
+                  <div className="grid grid-cols-[1fr_auto] gap-x-esp3 py-esp3 md:grid-cols-[1fr_100px]">
+                    <span className="text-sm text-texto-secundario">{etiquetaDescuento}</span>
+                    <span className="text-right text-sm font-medium text-texto-primario">
+                      {euros(-Number(doc.importe_descuento))}
+                    </span>
+                  </div>
+                )
+              )}
             </div>
           </Tarjeta>
 
@@ -543,7 +571,7 @@ export default async function PaginaDocumento({
             <Fila etiqueta="Suma de líneas" valor={euros(Number(doc.suma_lineas))} />
             {Number(doc.importe_descuento) !== 0 && (
               <Fila
-                etiqueta={`Descuento (${Number(doc.descuento_global_pct)}%)`}
+                etiqueta={etiquetaDescuento}
                 valor={euros(-Number(doc.importe_descuento))}
               />
             )}
@@ -651,7 +679,6 @@ export default async function PaginaDocumento({
                   plazoDias: doc.plazo_dias,
                   validoHasta: doc.valido_hasta,
                   formaPagoId: doc.forma_pago_id,
-                  descuentoGlobalPct: Number(doc.descuento_global_pct),
                   retencionPct: Number(doc.retencion_pct),
                   campana: doc.campana,
                   descripcion: doc.descripcion,

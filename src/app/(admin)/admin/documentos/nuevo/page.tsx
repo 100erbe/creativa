@@ -43,7 +43,7 @@ export default async function PaginaNuevoDocumento({
   const { data: doc } = await supabase
     .from("documentos")
     .select(
-      "id, tipo, estado, cliente_id, documento_origen_id, suma_lineas, descuento_global_pct, base_imponible, cuota_iva, total, campana_id, clientes(razon_social, nombre_comercial, descuento_habitual)",
+      "id, tipo, estado, cliente_id, documento_origen_id, suma_lineas, descuento_global_pct, descuento_global_importe, descuento_global_texto, importe_descuento, base_imponible, cuota_iva, total, campana_id, clientes(razon_social, nombre_comercial, descuento_habitual)",
     )
     .eq("id", documentoId)
     .maybeSingle();
@@ -71,6 +71,9 @@ export default async function PaginaNuevoDocumento({
     descuento_habitual: Number(cliente?.descuento_habitual ?? 0),
     suma_lineas: Number(doc.suma_lineas),
     descuento_global_pct: Number(doc.descuento_global_pct ?? 0),
+    descuento_global_importe: doc.descuento_global_importe == null ? null : Number(doc.descuento_global_importe),
+    descuento_global_texto: doc.descuento_global_texto,
+    importe_descuento: Number(doc.importe_descuento ?? 0),
     base_imponible: Number(doc.base_imponible),
     cuota_iva: Number(doc.cuota_iva),
     total: Number(doc.total),

@@ -196,6 +196,8 @@ export default async function PaginaImprimirDocumento({
       suma: Number(doc.suma_lineas),
       descuentoPct: Number(doc.descuento_global_pct),
       descuentoImporte: Number(doc.importe_descuento),
+      descuentoTexto: doc.descuento_global_texto,
+      descuentoFijo: doc.descuento_global_importe != null,
       base: Number(doc.base_imponible),
       cuota: Number(doc.cuota_iva),
       retencionPct: Number(doc.retencion_pct),

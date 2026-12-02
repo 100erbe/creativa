@@ -843,7 +843,9 @@ export type Database = {
           cuenta_cobro_id: number | null
           cuota_iva: number
           descripcion: string | null
+          descuento_global_importe: number | null
           descuento_global_pct: number
+          descuento_global_texto: string | null
           documento_origen_id: number | null
           enviado_a: string | null
           enviado_en: string | null
@@ -907,7 +909,9 @@ export type Database = {
           cuenta_cobro_id?: number | null
           cuota_iva?: number
           descripcion?: string | null
+          descuento_global_importe?: number | null
           descuento_global_pct?: number
+          descuento_global_texto?: string | null
           documento_origen_id?: number | null
           enviado_a?: string | null
           enviado_en?: string | null
@@ -971,7 +975,9 @@ export type Database = {
           cuenta_cobro_id?: number | null
           cuota_iva?: number
           descripcion?: string | null
+          descuento_global_importe?: number | null
           descuento_global_pct?: number
+          descuento_global_texto?: string | null
           documento_origen_id?: number | null
           enviado_a?: string | null
           enviado_en?: string | null

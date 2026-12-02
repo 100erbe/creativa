@@ -104,7 +104,17 @@ export function PasoLineas({
             onAnadido={() => router.refresh()}
           />
 
-          <TablaLineas documentoId={documento.id} lineas={lineas} descuentoGlobalPct={documento.descuento_global_pct} />
+          <TablaLineas
+            documentoId={documento.id}
+            lineas={lineas}
+            descuentoGlobalPct={documento.descuento_global_pct}
+            descuentoGlobal={{
+              pct: documento.descuento_global_pct,
+              importeFijo: documento.descuento_global_importe,
+              texto: documento.descuento_global_texto,
+              aplicado: documento.importe_descuento,
+            }}
+          />
         </div>
 
         {/* Resumen + situación del cliente */}
@@ -117,6 +127,9 @@ export function PasoLineas({
               </div>
             )}
             <Fila etiqueta={`Artículos (${lineas.length})`} valor={euros(documento.suma_lineas)} />
+            {documento.importe_descuento !== 0 && (
+              <Fila etiqueta="Descuento" valor={euros(-documento.importe_descuento)} />
+            )}
             <Fila etiqueta="Base imponible" valor={euros(documento.base_imponible)} />
             <Fila etiqueta="IVA" valor={euros(documento.cuota_iva)} />
             <div className="h-px bg-fondo-hover" />

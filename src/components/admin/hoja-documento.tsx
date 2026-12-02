@@ -72,6 +72,10 @@ export type DatosHoja = {
     suma: number;
     descuentoPct: number;
     descuentoImporte: number;
+    /** Texto propio de la línea de descuento (vacío = «Descuento X %»). */
+    descuentoTexto?: string | null;
+    /** El descuento es un importe fijo en €: la etiqueta por defecto no lleva %. */
+    descuentoFijo?: boolean;
     base: number;
     cuota: number;
     retencionPct: number;
@@ -314,7 +318,10 @@ export function HojaDocumento({ d }: { d: DatosHoja }) {
             {hayDescuentoGlobal && (
               <tr className="border-b border-documento-linea align-top [break-inside:avoid]">
                 <td className="px-[2.5mm] py-[2mm]">
-                  {hayDescuentoLinea ? "Descuento general" : "Descuento"} {formatoCantidad(d.totales.descuentoPct)} %
+                  {d.totales.descuentoTexto?.trim() ||
+                    `${hayDescuentoLinea ? "Descuento general" : "Descuento"}${
+                      d.totales.descuentoFijo ? "" : ` ${formatoCantidad(d.totales.descuentoPct)} %`
+                    }`}
                 </td>
                 <td colSpan={columnasIntermedias + (variosTipos ? 1 : 0)} />
                 <td className="whitespace-nowrap px-[2.5mm] py-[2mm] text-right font-semibold tabular-nums">

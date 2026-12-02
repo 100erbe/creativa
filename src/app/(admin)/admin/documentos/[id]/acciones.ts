@@ -325,7 +325,6 @@ export type DatosCabecera = {
   plazoDias: number | null;
   validoHasta: string;
   formaPagoId: number | null;
-  descuentoGlobalPct: number;
   retencionPct: number;
   campana: string;
   descripcion: string;
@@ -337,11 +336,8 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 /** Condiciones de un borrador. Los totales se recalculan solos en la base de datos. */
 export const guardarCabecera = accion(async (documentoId: number, d: DatosCabecera) => {
   await exigirAdmin();
-  for (const [nombre, valor] of [
-    ["descuento global", d.descuentoGlobalPct],
-    ["retención", d.retencionPct],
-  ] as const) {
-    if (!Number.isFinite(valor) || valor < 0 || valor > 100) throw new Error(`La ${nombre} va de 0 a 100 %.`);
+  if (!Number.isFinite(d.retencionPct) || d.retencionPct < 0 || d.retencionPct > 100) {
+    throw new Error("La retención va de 0 a 100 %.");
   }
   for (const f of [d.fechaVencimiento, d.validoHasta]) {
     if (f && !FECHA.test(f)) throw new Error("Fecha no válida.");
@@ -374,7 +370,6 @@ export const guardarCabecera = accion(async (documentoId: number, d: DatosCabece
       forma_pago_id: d.formaPagoId,
       // Al emitir, el texto de pago se copia de la forma de pago elegida.
       texto_forma_pago: null,
-      descuento_global_pct: d.descuentoGlobalPct,
       retencion_pct: d.retencionPct,
       campana: d.campana.trim() || null,
       descripcion: d.descripcion.trim() || null,
@@ -386,6 +381,46 @@ export const guardarCabecera = accion(async (documentoId: number, d: DatosCabece
 
   refrescar(documentoId);
 });
+
+/**
+ * Línea de descuento global de un borrador, editada sobre la propia línea.
+ * - `importe` (€) puesto: manda sobre el %, y la base de datos deduce el % para repartirlo por IVA.
+ * - `importe` vacío: descuento en % (0 = sin descuento).
+ * Los totales se recalculan solos en la base de datos.
+ */
+export const guardarDescuentoGlobal = accion(
+  async (documentoId: number, d: { texto: string; pct: number; importe: number | null }) => {
+    await exigirAdmin();
+    if (!Number.isFinite(d.pct) || d.pct < 0 || d.pct > 100) throw new Error("El descuento va de 0 a 100 %.");
+    if (d.importe != null && (!Number.isFinite(d.importe) || d.importe < 0)) {
+      throw new Error("El importe del descuento tiene que ser un número positivo.");
+    }
+    const supabase = await createClient();
+    const { data: doc } = await supabase
+      .from("documentos")
+      .select("estado, suma_lineas")
+      .eq("id", documentoId)
+      .maybeSingle();
+    if (!doc) throw new Error("No se ha encontrado el documento.");
+    if (doc.estado !== "borrador") throw new Error("Solo se pueden editar los documentos en borrador.");
+    if (d.importe != null && d.importe > Math.abs(Number(doc.suma_lineas)) + 0.005) {
+      throw new Error("El descuento no puede ser mayor que la suma de las líneas.");
+    }
+
+    const { error } = await supabase
+      .from("documentos")
+      .update({
+        descuento_global_importe: d.importe == null ? null : Math.round(d.importe * 100) / 100,
+        ...(d.importe == null ? { descuento_global_pct: d.pct } : {}),
+        descuento_global_texto: d.texto.trim() || null,
+      })
+      .eq("id", documentoId)
+      .eq("estado", "borrador");
+    if (error) throw new Error(error.message);
+
+    refrescar(documentoId);
+  },
+);
 
 /**
  * Elimina los borradores sin ninguna línea (los que deja el asistente al salir sin seguir).

@@ -15,6 +15,7 @@ import { Tarjeta } from "@/components/ui/tarjeta";
 import { InsigniaMargen } from "@/components/ui/insignia-margen";
 import { margenLinea } from "@/lib/margen";
 import { useMargenesVisibles } from "@/lib/margenes-visibles";
+import { FilaDescuentoGlobal } from "@/components/admin/fila-descuento-global";
 
 /** Lista dinámica y compacta de lo ya añadido; se actualiza con cada router.refresh(). */
 export function ListaCompacta({ lineas }: { lineas: Linea[] }) {
@@ -51,10 +52,13 @@ export function TablaLineas({
   documentoId,
   lineas: lineasServidor,
   descuentoGlobalPct = 0,
+  descuentoGlobal,
 }: {
   documentoId: number;
   lineas: Linea[];
   descuentoGlobalPct?: number;
+  /** Línea de descuento global, editable al final de la lista. */
+  descuentoGlobal?: { pct: number; importeFijo: number | null; texto: string | null; aplicado: number };
 }) {
   const lineas = useSinOcultos(lineasServidor, (l) => `linea:${l.id}`);
   const margenesVisibles = useMargenesVisibles();
@@ -86,6 +90,17 @@ export function TablaLineas({
         ))}
         {lineas.length === 0 && (
           <p className="py-esp4 text-sm text-texto-terciario">Todavía no has añadido ningún artículo.</p>
+        )}
+        {descuentoGlobal && lineas.length > 0 && (
+          <FilaDescuentoGlobal
+            key={`dto-${descuentoGlobal.pct}-${descuentoGlobal.importeFijo ?? ""}-${descuentoGlobal.texto ?? ""}-${descuentoGlobal.aplicado}`}
+            documentoId={documentoId}
+            pct={descuentoGlobal.pct}
+            importeFijo={descuentoGlobal.importeFijo}
+            textoGuardado={descuentoGlobal.texto}
+            aplicado={descuentoGlobal.aplicado}
+            rejilla="md:grid-cols-[1fr_80px_100px_70px_100px_24px]"
+          />
         )}
       </div>
     </Tarjeta>

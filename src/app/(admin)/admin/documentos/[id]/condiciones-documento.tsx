@@ -76,7 +76,7 @@ function PlazosRapidos({
   );
 }
 
-/** Condiciones de un borrador: vencimiento, forma de pago, descuento, retención y textos del documento. */
+/** Condiciones de un borrador: vencimiento, forma de pago, retención y textos del documento. */
 export function CondicionesDocumento({
   documentoId,
   tipo,
@@ -92,7 +92,6 @@ export function CondicionesDocumento({
     plazoDias: number | null;
     validoHasta: string | null;
     formaPagoId: number | null;
-    descuentoGlobalPct: number;
     retencionPct: number;
     campana: string | null;
     descripcion: string | null;
@@ -108,7 +107,6 @@ export function CondicionesDocumento({
   const [plazoDias, setPlazoDias] = useState<number | null>(inicial.plazoDias);
   const [validoHasta, setValidoHasta] = useState(inicial.validoHasta ?? "");
   const [formaPagoId, setFormaPagoId] = useState(inicial.formaPagoId ? String(inicial.formaPagoId) : "");
-  const [descuento, setDescuento] = useState(String(inicial.descuentoGlobalPct).replace(".", ","));
   const [retencion, setRetencion] = useState(String(inicial.retencionPct).replace(".", ","));
   const [campana, setCampana] = useState(inicial.campana ?? "");
   const [descripcion, setDescripcion] = useState(inicial.descripcion ?? "");
@@ -139,7 +137,6 @@ export function CondicionesDocumento({
     plazoDias: plazosForma.includes(plazoDias ?? -1) ? plazoDias : null,
     validoHasta,
     formaPagoId: formaPagoId ? Number(formaPagoId) : null,
-    descuentoGlobalPct: num(descuento),
     retencionPct: num(retencion),
     campana,
     descripcion,
@@ -151,7 +148,6 @@ export function CondicionesDocumento({
     datos.plazoDias === inicial.plazoDias &&
     datos.validoHasta === (inicial.validoHasta ?? "") &&
     datos.formaPagoId === inicial.formaPagoId &&
-    datos.descuentoGlobalPct === inicial.descuentoGlobalPct &&
     datos.retencionPct === inicial.retencionPct &&
     datos.campana.trim() === (inicial.campana ?? "") &&
     datos.descripcion.trim() === (inicial.descripcion ?? "") &&
@@ -235,10 +231,6 @@ export function CondicionesDocumento({
             </span>
           )}
         </div>
-        <label className={etiqueta}>
-          Descuento global (%)
-          <input value={descuento} onChange={(e) => setDescuento(e.target.value)} inputMode="decimal" className={CAMPO} />
-        </label>
         <label className={etiqueta}>
           Retención IRPF (%)
           <input value={retencion} onChange={(e) => setRetencion(e.target.value)} inputMode="decimal" className={CAMPO} />
