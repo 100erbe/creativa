@@ -11,9 +11,13 @@ import {
   ETIQUETA_COBRO,
   ETIQUETA_ESTADO_DOC,
   ETIQUETA_TIPO,
+  admiteCuentaCobro,
   clasificarAgingCobro,
+  cuentaCobroPorDefecto,
   faltaFormaPagoDocumento,
+  formatearIban,
   reglaVencimiento,
+  resolverCuentaCobro,
   validezVencida,
   type CausaRectificacion,
 } from "@/lib/documentos";
@@ -60,7 +64,7 @@ export default async function PaginaDocumento({
   const resultados = await Promise.all([
     supabase
       .from("documentos")
-      .select("*, clientes(razon_social, nombre_comercial, numero_documento, direccion, codigo_postal, municipio, provincia, email_facturacion, dias_vencimiento, vencimiento_dia_mes)")
+      .select("*, clientes(razon_social, nombre_comercial, numero_documento, direccion, codigo_postal, municipio, provincia, email_facturacion, dias_vencimiento, vencimiento_dia_mes, cuenta_cobro_id)")
       .eq("id", documentoId)
       .maybeSingle(),
     supabase
@@ -72,9 +76,14 @@ export default async function PaginaDocumento({
       .from("documentos")
       .select("id, tipo, numero_completo")
       .eq("documento_origen_id", documentoId),
+    supabase
+      .from("cuentas_bancarias")
+      .select("id, banco, iban, por_defecto, activa")
+      .order("por_defecto", { ascending: false })
+      .order("id"),
   ]);
   if (resultados[0].error?.code !== "PGRST116") lanzarSiError(...resultados);
-  const [{ data: doc }, { data: lineas }, { data: derivados }] = resultados;
+  const [{ data: doc }, { data: lineas }, { data: derivados }, { data: cuentasBancarias }] = resultados;
 
   if (!doc) notFound();
 
@@ -271,6 +280,16 @@ export default async function PaginaDocumento({
         : (ETIQUETA_TIPO[tipo] ?? tipo);
 
   const faltaFormaPagoInicial = esBorrador && faltaFormaPagoDocumento(doc.tipo, doc.forma_pago_id);
+  const todasCuentas = cuentasBancarias ?? [];
+  const cuentasSeleccionables = todasCuentas.filter((c) => c.activa || c.id === doc.cuenta_cobro_id);
+  const cuentaDefecto = cuentaCobroPorDefecto(todasCuentas, cliente?.cuenta_cobro_id);
+  const cuentaResuelta = resolverCuentaCobro({
+    documentoCuentaId: doc.cuenta_cobro_id,
+    documentoIban: doc.iban_cobro,
+    clienteCuentaId: cliente?.cuenta_cobro_id,
+    cuentas: todasCuentas,
+  });
+  const mostrarCuentaDetalle = admiteCuentaCobro(doc.tipo) && Boolean(cuentaResuelta.banco || cuentaResuelta.iban);
 
   return (
     <ProveedorCondiciones faltaFormaPagoInicial={faltaFormaPagoInicial}>
@@ -561,10 +580,17 @@ export default async function PaginaDocumento({
             </div>
           </Tarjeta>
 
-          {(doc.notas_cliente || doc.texto_forma_pago || doc.motivo_exencion) && (
+          {(doc.notas_cliente || doc.texto_forma_pago || doc.motivo_exencion || mostrarCuentaDetalle) && (
             <Tarjeta disposicion="libre" relleno="ninguno" className="flex flex-col gap-esp2 px-esp6 py-esp4 text-xs text-texto-secundario">
               {doc.texto_forma_pago && <p>Forma de pago: {doc.texto_forma_pago}</p>}
-              {doc.iban_cobro && <p>IBAN: {doc.iban_cobro}</p>}
+              {mostrarCuentaDetalle && (
+                <p>
+                  Cuenta de cobro:{" "}
+                  {[cuentaResuelta.banco, cuentaResuelta.iban ? `IBAN ${formatearIban(cuentaResuelta.iban)}` : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
               {doc.motivo_exencion && <p>{doc.motivo_exencion}</p>}
               {doc.notas_cliente && <p>{doc.notas_cliente}</p>}
             </Tarjeta>
@@ -678,6 +704,8 @@ export default async function PaginaDocumento({
                 documentoId={doc.id}
                 tipo={doc.tipo}
                 formasPago={[...(formasPago ?? [])]}
+                cuentas={cuentasSeleccionables}
+                cuentaDefecto={cuentaDefecto}
                 vencimientoCliente={reglaVencimiento(cliente?.dias_vencimiento, cliente?.vencimiento_dia_mes)}
                 vencimientoGeneral={
                   reglaVencimiento(
@@ -690,6 +718,7 @@ export default async function PaginaDocumento({
                   plazoDias: doc.plazo_dias,
                   validoHasta: doc.valido_hasta,
                   formaPagoId: doc.forma_pago_id,
+                  cuentaCobroId: doc.cuenta_cobro_id,
                   textoFormaPago: doc.texto_forma_pago,
                   retencionPct: Number(doc.retencion_pct),
                   campana: doc.campana,

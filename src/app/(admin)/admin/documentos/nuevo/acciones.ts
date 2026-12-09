@@ -23,6 +23,7 @@ import {
   type TipoUbicacion,
 } from "@/lib/mapa/zonas";
 import { accion, desenvolver } from "@/lib/accion";
+import { cuentaCobroPorDefecto } from "@/lib/documentos";
 import { guardarProducto } from "../../catalogo/acciones";
 
 type Alcance = Database["public"]["Enums"]["alcance_servicio"];
@@ -39,19 +40,28 @@ function refrescar(documentoId?: number) {
   if (documentoId) revalidatePath(`/admin/documentos/${documentoId}`);
 }
 
-/** Condiciones del cliente que el documento hereda (IVA, forma de pago, cuenta). */
+/** Condiciones del cliente que el documento hereda (IVA, forma de pago, cuenta con fallback por defecto). */
 async function condicionesCliente(supabase: Awaited<ReturnType<typeof createClient>>, clienteId: number) {
-  const { data: c, error } = await supabase
-    .from("clientes")
-    .select("regimen_iva, motivo_exencion, forma_pago_id, cuenta_cobro_id")
-    .eq("id", clienteId)
-    .single();
+  const [{ data: c, error }, { data: cuentas }] = await Promise.all([
+    supabase
+      .from("clientes")
+      .select("regimen_iva, motivo_exencion, forma_pago_id, cuenta_cobro_id")
+      .eq("id", clienteId)
+      .single(),
+    supabase
+      .from("cuentas_bancarias")
+      .select("id, banco, iban, por_defecto, activa")
+      .eq("activa", true)
+      .order("por_defecto", { ascending: false })
+      .order("id"),
+  ]);
   if (error || !c) throw new Error("No se ha encontrado el cliente.");
+  const cuentaDefecto = cuentaCobroPorDefecto(cuentas ?? [], c.cuenta_cobro_id);
   return {
     regimen_iva: c.regimen_iva,
     motivo_exencion: c.motivo_exencion,
     forma_pago_id: c.forma_pago_id,
-    cuenta_cobro_id: c.cuenta_cobro_id,
+    cuenta_cobro_id: cuentaDefecto?.id ?? c.cuenta_cobro_id,
   };
 }
 
@@ -65,9 +75,24 @@ async function validarFormaPago(supabase: Awaited<ReturnType<typeof createClient
   return data.id;
 }
 
+/** Comprueba que la cuenta bancaria elegida existe. */
+async function validarCuentaCobro(supabase: Awaited<ReturnType<typeof createClient>>, cuentaCobroId: number) {
+  if (!Number.isInteger(cuentaCobroId) || cuentaCobroId <= 0) {
+    throw new Error("Cuenta bancaria no válida.");
+  }
+  const { data } = await supabase.from("cuentas_bancarias").select("id").eq("id", cuentaCobroId).maybeSingle();
+  if (!data) throw new Error("La cuenta bancaria elegida no existe.");
+  return data.id;
+}
+
 /** Paso 1 → 2: crea el borrador del tipo elegido con la serie por defecto. */
 export const crearBorrador = accion(
-  async (clienteId: number, tipo: TipoNuevoDocumento = "presupuesto", formaPagoId?: number | null) => {
+  async (
+    clienteId: number,
+    tipo: TipoNuevoDocumento = "presupuesto",
+    formaPagoId?: number | null,
+    cuentaCobroId?: number | null,
+  ) => {
     await exigirAdmin();
     if (!TIPOS_PERMITIDOS.includes(tipo)) throw new Error("Tipo de documento no válido.");
     const supabase = await createClient();
@@ -87,10 +112,21 @@ export const crearBorrador = accion(
     if (formaPagoFinal != null) {
       await validarFormaPago(supabase, formaPagoFinal);
     }
+    const cuentaCobroFinal = cuentaCobroId ?? condiciones.cuenta_cobro_id;
+    if (cuentaCobroFinal != null) {
+      await validarCuentaCobro(supabase, cuentaCobroFinal);
+    }
 
     const { data, error } = await supabase
       .from("documentos")
-      .insert({ tipo, serie_id: serie.id, cliente_id: clienteId, ...condiciones, forma_pago_id: formaPagoFinal })
+      .insert({
+        tipo,
+        serie_id: serie.id,
+        cliente_id: clienteId,
+        ...condiciones,
+        forma_pago_id: formaPagoFinal,
+        cuenta_cobro_id: cuentaCobroFinal,
+      })
       .select("id")
       .single();
     if (error) throw new Error(error.message);
@@ -106,14 +142,19 @@ export const crearBorrador = accion(
  * (una factura convertida o una versión de presupuesto), que deben conservar su tipo.
  */
 export const cambiarTipo = accion(
-  async (documentoId: number, tipo: TipoNuevoDocumento, formaPagoId?: number | null) => {
+  async (
+    documentoId: number,
+    tipo: TipoNuevoDocumento,
+    formaPagoId?: number | null,
+    cuentaCobroId?: number | null,
+  ) => {
     await exigirAdmin();
     if (!TIPOS_PERMITIDOS.includes(tipo)) throw new Error("Tipo de documento no válido.");
     const supabase = await createClient();
 
     const { data: doc } = await supabase
       .from("documentos")
-      .select("tipo, estado, documento_origen_id, forma_pago_id")
+      .select("tipo, estado, documento_origen_id, forma_pago_id, cuenta_cobro_id")
       .eq("id", documentoId)
       .maybeSingle();
     if (!doc) throw new Error("No se ha encontrado el documento.");
@@ -130,6 +171,10 @@ export const cambiarTipo = accion(
     if (formaPagoFinal != null) {
       await validarFormaPago(supabase, formaPagoFinal);
     }
+    const cuentaCobroFinal = cuentaCobroId !== undefined ? cuentaCobroId : doc.cuenta_cobro_id;
+    if (cuentaCobroFinal != null) {
+      await validarCuentaCobro(supabase, cuentaCobroFinal);
+    }
 
     const { data: serie } = await supabase
       .from("series")
@@ -140,12 +185,14 @@ export const cambiarTipo = accion(
     if (!serie) throw new Error(`No hay una serie por defecto configurada para ${tipo}.`);
 
     const cambioFormaPago = formaPagoFinal !== doc.forma_pago_id;
+    const cambioCuentaCobro = cuentaCobroFinal !== doc.cuenta_cobro_id;
     const { error } = await supabase
       .from("documentos")
       .update({
         tipo,
         serie_id: serie.id,
         ...(cambioFormaPago ? { forma_pago_id: formaPagoFinal, texto_forma_pago: null, plazo_dias: null } : {}),
+        ...(cambioCuentaCobro ? { cuenta_cobro_id: cuentaCobroFinal, iban_cobro: null } : {}),
         // Un presupuesto tiene «válido hasta»; los demás, vencimiento: se limpia lo que ya no aplica.
         ...(tipo === "presupuesto" ? { fecha_vencimiento: null, plazo_dias: null } : { valido_hasta: null }),
       })
@@ -158,13 +205,18 @@ export const cambiarTipo = accion(
 
 /** "Cambiar" cliente de un borrador ya creado (mantiene las líneas). */
 export const cambiarCliente = accion(
-  async (documentoId: number, clienteId: number, formaPagoId?: number | null) => {
+  async (
+    documentoId: number,
+    clienteId: number,
+    formaPagoId?: number | null,
+    cuentaCobroId?: number | null,
+  ) => {
     await exigirAdmin();
     const supabase = await createClient();
 
     const { data: doc } = await supabase
       .from("documentos")
-      .select("tipo, estado, forma_pago_id")
+      .select("tipo, estado, forma_pago_id, cuenta_cobro_id")
       .eq("id", documentoId)
       .maybeSingle();
     if (!doc) throw new Error("No se ha encontrado el documento.");
@@ -178,15 +230,23 @@ export const cambiarCliente = accion(
     if (formaPagoFinal != null) {
       await validarFormaPago(supabase, formaPagoFinal);
     }
+    const cuentaCobroFinal =
+      cuentaCobroId !== undefined ? cuentaCobroId : (condiciones.cuenta_cobro_id ?? doc.cuenta_cobro_id);
+    if (cuentaCobroFinal != null) {
+      await validarCuentaCobro(supabase, cuentaCobroFinal);
+    }
 
     const cambioFormaPago = formaPagoFinal !== doc.forma_pago_id;
+    const cambioCuentaCobro = cuentaCobroFinal !== doc.cuenta_cobro_id;
     const { error } = await supabase
       .from("documentos")
       .update({
         cliente_id: clienteId,
         ...condiciones,
         forma_pago_id: formaPagoFinal,
+        cuenta_cobro_id: cuentaCobroFinal,
         ...(cambioFormaPago ? { texto_forma_pago: null, plazo_dias: null } : {}),
+        ...(cambioCuentaCobro ? { iban_cobro: null } : {}),
       })
       .eq("id", documentoId)
       .eq("estado", "borrador");
@@ -213,6 +273,30 @@ export const actualizarFormaPagoBorrador = accion(async (documentoId: number, fo
   const { error } = await supabase
     .from("documentos")
     .update({ forma_pago_id: validada, texto_forma_pago: null, plazo_dias: null })
+    .eq("id", documentoId)
+    .eq("estado", "borrador");
+  if (error) throw new Error(error.message);
+  refrescar(documentoId);
+});
+
+/** Actualiza la cuenta bancaria de cobro de un borrador desde el paso 1. */
+export const actualizarCuentaCobroBorrador = accion(async (documentoId: number, cuentaCobroId: number | null) => {
+  await exigirAdmin();
+  const supabase = await createClient();
+  const validada = cuentaCobroId != null ? await validarCuentaCobro(supabase, cuentaCobroId) : null;
+
+  const { data: doc } = await supabase
+    .from("documentos")
+    .select("estado, cuenta_cobro_id")
+    .eq("id", documentoId)
+    .maybeSingle();
+  if (!doc) throw new Error("No se ha encontrado el documento.");
+  if (doc.estado !== "borrador") throw new Error("Solo se puede editar un borrador.");
+  if (doc.cuenta_cobro_id === validada) return;
+
+  const { error } = await supabase
+    .from("documentos")
+    .update({ cuenta_cobro_id: validada, iban_cobro: null })
     .eq("id", documentoId)
     .eq("estado", "borrador");
   if (error) throw new Error(error.message);

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { faltaFormaPagoDocumento, requiereFormaPago } from "@/lib/documentos";
+import {
+  admiteCuentaCobro,
+  cuentaCobroPorDefecto,
+  etiquetaCuentaCobro,
+  faltaFormaPagoDocumento,
+  formatearIban,
+  requiereFormaPago,
+  resolverCuentaCobro,
+  type CuentaBancaria,
+} from "@/lib/documentos";
 
 describe("forma de pago obligatoria en facturas", () => {
   it("solo las facturas exigen forma de pago", () => {
@@ -24,5 +33,99 @@ describe("forma de pago obligatoria en facturas", () => {
     expect(faltaFormaPagoDocumento("presupuesto", null)).toBe(false);
     expect(faltaFormaPagoDocumento("albaran", "")).toBe(false);
     expect(faltaFormaPagoDocumento("rectificativa", undefined)).toBe(false);
+  });
+});
+
+const CUENTAS: CuentaBancaria[] = [
+  { id: 1, banco: "Santander", iban: "ES1234567890123456789012", por_defecto: false, activa: true },
+  { id: 2, banco: "Cajamar", iban: "ES9876543210987654321098", por_defecto: true, activa: true },
+  { id: 3, banco: "Antigua", iban: "ES1111222233334444555566", por_defecto: false, activa: false },
+];
+
+describe("cuenta bancaria de cobro", () => {
+  it("admite cuenta de cobro en facturas y presupuestos", () => {
+    expect(admiteCuentaCobro("factura")).toBe(true);
+    expect(admiteCuentaCobro("presupuesto")).toBe(true);
+    expect(admiteCuentaCobro("albaran")).toBe(false);
+    expect(admiteCuentaCobro("rectificativa")).toBe(false);
+    expect(admiteCuentaCobro("recibo")).toBe(false);
+  });
+
+  it("formatea el IBAN en bloques de 4 caracteres y construye la etiqueta", () => {
+    expect(formatearIban("es12 34567890 123456789012")).toBe("ES12 3456 7890 1234 5678 9012");
+    expect(formatearIban("   ")).toBe("");
+    expect(etiquetaCuentaCobro(CUENTAS[1]!)).toBe("Cajamar · …1098 (por defecto)");
+    expect(etiquetaCuentaCobro(CUENTAS[2]!)).toBe("Antigua · …5566 (inactiva)");
+  });
+
+  it("prioriza cuenta activa del cliente > por defecto > primera activa", () => {
+    expect(cuentaCobroPorDefecto(CUENTAS, 1)?.id).toBe(1);
+    expect(cuentaCobroPorDefecto(CUENTAS, 3)?.id).toBe(2); // cliente con cuenta inactiva -> por defecto
+    expect(cuentaCobroPorDefecto(CUENTAS, null)?.id).toBe(2);
+    const sinDefecto = CUENTAS.map((c) => ({ ...c, por_defecto: false }));
+    expect(cuentaCobroPorDefecto(sinDefecto, null)?.id).toBe(1);
+    expect(cuentaCobroPorDefecto([CUENTAS[2]!], 3)).toBeNull();
+  });
+
+  it("en un borrador sin IBAN congelado resuelve la cuenta del documento o el fallback", () => {
+    expect(
+      resolverCuentaCobro({
+        documentoCuentaId: 1,
+        documentoIban: null,
+        clienteCuentaId: 2,
+        cuentas: CUENTAS,
+      }),
+    ).toEqual({ id: 1, banco: "Santander", iban: "ES1234567890123456789012" });
+
+    // Mantiene una cuenta histórica inactiva si ya está asignada al documento
+    expect(
+      resolverCuentaCobro({
+        documentoCuentaId: 3,
+        documentoIban: null,
+        clienteCuentaId: 2,
+        cuentas: CUENTAS,
+      }),
+    ).toEqual({ id: 3, banco: "Antigua", iban: "ES1111222233334444555566" });
+
+    // Sin cuenta en documento ni en cliente -> usa la marcada por defecto
+    expect(
+      resolverCuentaCobro({
+        documentoCuentaId: null,
+        documentoIban: null,
+        clienteCuentaId: null,
+        cuentas: CUENTAS,
+      }),
+    ).toEqual({ id: 2, banco: "Cajamar", iban: "ES9876543210987654321098" });
+  });
+
+  it("respeta siempre el IBAN congelado de un documento emitido", () => {
+    expect(
+      resolverCuentaCobro({
+        documentoCuentaId: null,
+        documentoIban: "ES11 1122 2233 3344 4455 5566",
+        clienteCuentaId: 1,
+        cuentas: CUENTAS,
+      }),
+    ).toEqual({ id: 3, banco: "Antigua", iban: "ES11 1122 2233 3344 4455 5566" });
+
+    expect(
+      resolverCuentaCobro({
+        documentoCuentaId: null,
+        documentoIban: "ES0099998888777766665555",
+        clienteCuentaId: 1,
+        cuentas: CUENTAS,
+      }),
+    ).toEqual({ id: null, banco: null, iban: "ES0099998888777766665555" });
+  });
+
+  it("devuelve valores vacíos si no hay ninguna cuenta ni IBAN", () => {
+    expect(
+      resolverCuentaCobro({
+        documentoCuentaId: null,
+        documentoIban: null,
+        clienteCuentaId: null,
+        cuentas: [],
+      }),
+    ).toEqual({ id: null, banco: null, iban: null });
   });
 });

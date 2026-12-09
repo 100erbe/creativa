@@ -96,6 +96,101 @@ export function faltaFormaPagoDocumento(tipo: string, formaPagoId: number | stri
   return true;
 }
 
+export type CuentaBancaria = {
+  id: number;
+  banco: string;
+  iban: string;
+  por_defecto: boolean;
+  activa: boolean;
+};
+
+/** Tipos de documento que muestran los datos bancarios para cobrar (facturas y presupuestos). */
+export function admiteCuentaCobro(tipo: string): boolean {
+  return tipo === "factura" || tipo === "presupuesto";
+}
+
+function normalizarIban(iban: string): string {
+  return iban.replace(/\s+/g, "").toUpperCase();
+}
+
+/** Agrupa un IBAN en bloques de 4 caracteres («ES12 3456 7890 …») para leerlo bien en pantalla y PDF. */
+export function formatearIban(iban: string): string {
+  const limpio = normalizarIban(iban);
+  if (!limpio) return "";
+  return limpio.replace(/(.{4})(?=.)/g, "$1 ");
+}
+
+/** Etiqueta corta de una cuenta en selectores («Santander · …9012»). */
+export function etiquetaCuentaCobro(
+  c: Pick<CuentaBancaria, "banco" | "iban"> & { por_defecto?: boolean; activa?: boolean },
+): string {
+  const limpio = normalizarIban(c.iban);
+  const sufijo = limpio.length >= 4 ? `…${limpio.slice(-4)}` : limpio;
+  const base = sufijo ? `${c.banco} · ${sufijo}` : c.banco;
+  const notas = [c.por_defecto ? "por defecto" : null, c.activa === false ? "inactiva" : null].filter(Boolean);
+  return notas.length > 0 ? `${base} (${notas.join(", ")})` : base;
+}
+
+/**
+ * Cuenta bancaria por defecto entre las activas:
+ * ficha del cliente (si está activa) > cuenta marcada por defecto > primera cuenta activa.
+ */
+export function cuentaCobroPorDefecto(
+  cuentas: readonly CuentaBancaria[],
+  clienteCuentaId?: number | null,
+): CuentaBancaria | null {
+  const activas = cuentas.filter((c) => c.activa);
+  if (activas.length === 0) return null;
+  if (clienteCuentaId != null) {
+    const delCliente = activas.find((c) => c.id === clienteCuentaId);
+    if (delCliente) return delCliente;
+  }
+  return activas.find((c) => c.por_defecto) ?? activas[0] ?? null;
+}
+
+/**
+ * Resuelve banco e IBAN de un documento (borrador o emitido):
+ * 1. Si el documento ya tiene `iban_cobro` congelado, lo respeta siempre.
+ * 2. Si tiene `cuenta_cobro_id`, usa esa cuenta aunque hoy esté inactiva (conserva históricos).
+ * 3. Si no tiene ni IBAN ni cuenta propia, aplica el fallback activo (cliente > por defecto > primera activa).
+ */
+export function resolverCuentaCobro(args: {
+  documentoCuentaId?: number | null;
+  documentoIban?: string | null;
+  clienteCuentaId?: number | null;
+  cuentas: readonly CuentaBancaria[];
+}): { id: number | null; banco: string | null; iban: string | null } {
+  const cuentaDoc =
+    args.documentoCuentaId != null ? (args.cuentas.find((c) => c.id === args.documentoCuentaId) ?? null) : null;
+  const ibanGuardado = args.documentoIban?.trim() || null;
+
+  if (ibanGuardado) {
+    const ibanNormalizado = normalizarIban(ibanGuardado);
+    const coincidente = cuentaDoc ?? args.cuentas.find((c) => normalizarIban(c.iban) === ibanNormalizado) ?? null;
+    return {
+      id: coincidente?.id ?? null,
+      banco: coincidente?.banco ?? null,
+      iban: ibanGuardado,
+    };
+  }
+
+  if (cuentaDoc) {
+    return {
+      id: cuentaDoc.id,
+      banco: cuentaDoc.banco,
+      iban: cuentaDoc.iban,
+    };
+  }
+
+  const defecto = cuentaCobroPorDefecto(args.cuentas, args.clienteCuentaId);
+  if (!defecto) return { id: null, banco: null, iban: null };
+  return {
+    id: defecto.id,
+    banco: defecto.banco,
+    iban: defecto.iban,
+  };
+}
+
 export const ETIQUETA_TIPO: Record<string, string> = {
   presupuesto: "Presupuesto",
   albaran: "Albarán",

@@ -9,10 +9,20 @@ import { Boton } from "@/components/ui/boton";
 import { Icono } from "@/components/ui/iconos";
 import { CAMPO } from "@/components/ui/panel-busqueda";
 import { cn } from "@/lib/cn";
-import { ETIQUETA_TIPO, faltaFormaPagoDocumento, requiereFormaPago } from "@/lib/documentos";
+import {
+  ETIQUETA_TIPO,
+  admiteCuentaCobro,
+  cuentaCobroPorDefecto,
+  etiquetaCuentaCobro,
+  faltaFormaPagoDocumento,
+  formatearIban,
+  requiereFormaPago,
+  type CuentaBancaria,
+} from "@/lib/documentos";
 import { TIPOS_CLIENTE, TIPOS_DOCUMENTO_ID } from "@/lib/clientes";
 import { crearClienteRapido } from "../../clientes/acciones";
 import {
+  actualizarCuentaCobroBorrador,
   actualizarFormaPagoBorrador,
   cambiarCliente,
   cambiarTipo,
@@ -27,6 +37,7 @@ type Cliente = {
   nombre_comercial: string | null;
   numero_documento: string | null;
   forma_pago_id?: number | null;
+  cuenta_cobro_id?: number | null;
 };
 
 type FormaPagoOpcion = {
@@ -43,14 +54,23 @@ const TIPOS: { valor: TipoNuevoDocumento; descripcion: string }[] = [
 export function PasoCliente({
   clientes: clientesIniciales,
   formasPago,
+  cuentas,
   documento,
   tipoInicial,
   clienteInicialId,
 }: {
   clientes: Cliente[];
   formasPago: FormaPagoOpcion[];
+  cuentas: CuentaBancaria[];
   /** Si viene, estamos cambiando el tipo o el cliente de un borrador ya creado. */
-  documento?: { id: number; tipo: string; cliente_id: number; forma_pago_id: number | null; tipoFijo: boolean };
+  documento?: {
+    id: number;
+    tipo: string;
+    cliente_id: number;
+    forma_pago_id: number | null;
+    cuenta_cobro_id: number | null;
+    tipoFijo: boolean;
+  };
   tipoInicial?: TipoNuevoDocumento;
   /** Cliente ya elegido (se llega desde su ficha). */
   clienteInicialId?: number;
@@ -68,6 +88,11 @@ export function PasoCliente({
     const inicial = documento?.forma_pago_id ?? clienteInicial?.forma_pago_id ?? null;
     return inicial ? String(inicial) : "";
   });
+  const [cuentaCobroId, setCuentaCobroId] = useState<string>(() => {
+    const inicial =
+      documento?.cuenta_cobro_id ?? cuentaCobroPorDefecto(cuentas, clienteInicial?.cuenta_cobro_id)?.id ?? null;
+    return inicial ? String(inicial) : "";
+  });
   const [creando, setCreando] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +106,8 @@ export function PasoCliente({
   function elegir(c: Cliente) {
     setSeleccionado(c);
     if (c.forma_pago_id) setFormaPagoId(String(c.forma_pago_id));
+    const cuenta = cuentaCobroPorDefecto(cuentas, c.cuenta_cobro_id);
+    if (cuenta) setCuentaCobroId(String(cuenta.id));
     cerrar();
   }
 
@@ -89,29 +116,60 @@ export function PasoCliente({
   const femenino = tipoMostrado === "factura" || tipoMostrado === "rectificativa";
   const pideFormaPago = requiereFormaPago(tipoMostrado);
   const faltaFormaPago = faltaFormaPagoDocumento(tipoMostrado, formaPagoId);
+  const muestraCuentaCobro = admiteCuentaCobro(tipoMostrado);
+  const cuentaDefecto = cuentaCobroPorDefecto(cuentas, seleccionado?.cuenta_cobro_id);
+  const hayCuentasActivas = cuentas.some((c) => c.activa);
 
   function continuar() {
     if (!seleccionado) return;
     const formaPagoNum = formaPagoId ? Number(formaPagoId) : null;
+    const cuentaCobroNum = cuentaCobroId ? Number(cuentaCobroId) : null;
     setError(null);
     iniciar(async () => {
       try {
         if (documento) {
           let formaActualizada = false;
+          let cuentaActualizada = false;
           if (tipoEditable && tipo !== documento.tipo) {
-            await desenvolver(cambiarTipo(documento.id, tipo, pideFormaPago ? formaPagoNum : undefined));
+            await desenvolver(
+              cambiarTipo(
+                documento.id,
+                tipo,
+                pideFormaPago ? formaPagoNum : undefined,
+                muestraCuentaCobro ? cuentaCobroNum : undefined,
+              ),
+            );
             if (pideFormaPago) formaActualizada = true;
+            if (muestraCuentaCobro) cuentaActualizada = true;
           }
           if (seleccionado.id !== documento.cliente_id) {
-            await desenvolver(cambiarCliente(documento.id, seleccionado.id, pideFormaPago ? formaPagoNum : undefined));
+            await desenvolver(
+              cambiarCliente(
+                documento.id,
+                seleccionado.id,
+                pideFormaPago ? formaPagoNum : undefined,
+                muestraCuentaCobro ? cuentaCobroNum : undefined,
+              ),
+            );
             if (pideFormaPago) formaActualizada = true;
+            if (muestraCuentaCobro) cuentaActualizada = true;
           }
           if (pideFormaPago && !formaActualizada && formaPagoNum !== documento.forma_pago_id) {
             await desenvolver(actualizarFormaPagoBorrador(documento.id, formaPagoNum));
           }
+          if (muestraCuentaCobro && !cuentaActualizada && cuentaCobroNum !== documento.cuenta_cobro_id) {
+            await desenvolver(actualizarCuentaCobroBorrador(documento.id, cuentaCobroNum));
+          }
           router.push(`/admin/documentos/nuevo?documento=${documento.id}`);
         } else {
-          const id = await desenvolver(crearBorrador(seleccionado.id, tipo, pideFormaPago ? formaPagoNum : undefined));
+          const id = await desenvolver(
+            crearBorrador(
+              seleccionado.id,
+              tipo,
+              pideFormaPago ? formaPagoNum : undefined,
+              muestraCuentaCobro ? cuentaCobroNum : undefined,
+            ),
+          );
           // replace: el paso 1 sin documento no debe quedar en el historial, o el botón "atrás"
           // del navegador volvería a él y "Continuar" crearía otra borrador duplicado.
           router.replace(`/admin/documentos/nuevo?documento=${id}`);
@@ -304,6 +362,53 @@ export function PasoCliente({
                 )}
               </p>
             </div>
+          )}
+        </div>
+      )}
+
+      {muestraCuentaCobro && (
+        <div className="flex flex-col gap-esp2">
+          <label htmlFor="cuenta-cobro-nuevo" className="text-xs font-medium text-texto-secundario">
+            Cuenta bancaria (IBAN que sale en el documento)
+          </label>
+          {cuentas.length > 0 ? (
+            <select
+              id="cuenta-cobro-nuevo"
+              value={cuentaCobroId}
+              onChange={(e) => {
+                setCuentaCobroId(e.target.value);
+                setError(null);
+              }}
+              className={CAMPO}
+            >
+              <option value="">
+                {cuentaDefecto ? `Por defecto (${etiquetaCuentaCobro(cuentaDefecto)})` : "Sin especificar"}
+              </option>
+              {cuentas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.banco} · {formatearIban(c.iban)}
+                  {c.por_defecto ? " (por defecto)" : ""}
+                  {!c.activa ? " (inactiva)" : ""}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="text-xs text-texto-terciario">
+              No hay cuentas bancarias activas configuradas.{" "}
+              <Link href="/admin/ajustes/pagos" className="font-medium text-texto-marca hover:underline">
+                Añade una en Ajustes
+              </Link>{" "}
+              para que el IBAN salga en los documentos.
+            </p>
+          )}
+          {cuentas.length > 0 && !hayCuentasActivas && (
+            <p className="text-xs text-texto-terciario">
+              No hay cuentas activas.{" "}
+              <Link href="/admin/ajustes/pagos" className="font-medium text-texto-marca hover:underline">
+                Activa o añade una en Ajustes
+              </Link>
+              .
+            </p>
           )}
         </div>
       )}

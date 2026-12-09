@@ -3,7 +3,14 @@
 // en la página de impresión real y en pruebas.
 
 import { Fragment } from "react";
-import { ETIQUETA_ALCANCE, ETIQUETA_CAUSA_RECTIFICACION, ETIQUETA_TIPO, TITULO_HOJA, type CausaRectificacion } from "@/lib/documentos";
+import {
+  ETIQUETA_ALCANCE,
+  ETIQUETA_CAUSA_RECTIFICACION,
+  ETIQUETA_TIPO,
+  TITULO_HOJA,
+  formatearIban,
+  type CausaRectificacion,
+} from "@/lib/documentos";
 import { fechaNumerica } from "@/lib/formato";
 import { documento } from "@/design/tokens";
 import {
@@ -401,7 +408,7 @@ export function HojaDocumento({ d }: { d: DatosHoja }) {
                 {d.pago.banco && <p>{d.pago.banco}</p>}
                 {d.pago.iban && (
                   <p className="whitespace-nowrap">
-                    IBAN <span className="font-semibold tabular-nums">{d.pago.iban}</span>
+                    IBAN <span className="font-semibold tabular-nums">{formatearIban(d.pago.iban)}</span>
                   </p>
                 )}
               </div>

@@ -325,6 +325,7 @@ export type DatosCabecera = {
   plazoDias: number | null;
   validoHasta: string;
   formaPagoId: number | null;
+  cuentaCobroId: number | null;
   retencionPct: number;
   campana: string;
   descripcion: string;
@@ -359,9 +360,21 @@ export const guardarCabecera = accion(async (documentoId: number, d: DatosCabece
     if (d.plazoDias && forma.plazos_dias.includes(d.plazoDias)) plazo = d.plazoDias;
   }
 
+  if (d.cuentaCobroId != null) {
+    if (!Number.isInteger(d.cuentaCobroId) || d.cuentaCobroId <= 0) {
+      throw new Error("Cuenta bancaria no válida.");
+    }
+    const { data: cuenta } = await supabase
+      .from("cuentas_bancarias")
+      .select("id")
+      .eq("id", d.cuentaCobroId)
+      .maybeSingle();
+    if (!cuenta) throw new Error("La cuenta bancaria elegida no existe.");
+  }
+
   const { data: doc } = await supabase
     .from("documentos")
-    .select("fecha, estado")
+    .select("fecha, estado, cuenta_cobro_id")
     .eq("id", documentoId)
     .maybeSingle();
   if (!doc) throw new Error("No se ha encontrado el documento.");
@@ -382,6 +395,9 @@ export const guardarCabecera = accion(async (documentoId: number, d: DatosCabece
       forma_pago_id: d.formaPagoId,
       // Al emitir, el texto de pago se copia de la forma de pago elegida.
       texto_forma_pago: null,
+      cuenta_cobro_id: d.cuentaCobroId,
+      // Al emitir, el IBAN se copia de la cuenta elegida (o la cuenta por defecto si queda vacía).
+      ...(d.cuentaCobroId !== doc.cuenta_cobro_id ? { iban_cobro: null } : {}),
       retencion_pct: d.retencionPct,
       campana: d.campana.trim() || null,
       descripcion: d.descripcion.trim() || null,

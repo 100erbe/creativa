@@ -7,10 +7,14 @@ import { Icono } from "@/components/ui/iconos";
 import { BotonSalirBorrador } from "@/components/admin/boton-salir-borrador";
 import { cn } from "@/lib/cn";
 import {
+  admiteCuentaCobro,
+  etiquetaCuentaCobro,
   etiquetaReglaVencimiento,
   faltaFormaPagoDocumento,
+  formatearIban,
   requiereFormaPago,
   resolverVencimientoDefecto,
+  type CuentaBancaria,
   type ReglaVencimiento,
 } from "@/lib/documentos";
 import { guardarCabecera } from "./acciones";
@@ -166,12 +170,14 @@ function PlazosRapidos({
   );
 }
 
-/** Condiciones de un borrador: vencimiento, forma de pago, retención y textos del documento. */
+/** Condiciones de un borrador: vencimiento, forma de pago, cuenta bancaria, retención y textos del documento. */
 export function CondicionesDocumento({
   documentoId,
   tipo,
   inicial,
   formasPago,
+  cuentas = [],
+  cuentaDefecto = null,
   vencimientoCliente = null,
   vencimientoGeneral = { dias: 30 },
 }: {
@@ -182,6 +188,7 @@ export function CondicionesDocumento({
     plazoDias: number | null;
     validoHasta: string | null;
     formaPagoId: number | null;
+    cuentaCobroId: number | null;
     textoFormaPago?: string | null;
     retencionPct: number;
     campana: string | null;
@@ -189,6 +196,8 @@ export function CondicionesDocumento({
     notasCliente: string | null;
   };
   formasPago: { id: number; nombre: string; dias_vencimiento: number; plazos_dias: number[] }[];
+  cuentas?: CuentaBancaria[];
+  cuentaDefecto?: CuentaBancaria | null;
   vencimientoCliente?: ReglaVencimiento | null;
   vencimientoGeneral?: ReglaVencimiento;
 }) {
@@ -199,6 +208,7 @@ export function CondicionesDocumento({
   const [plazoDias, setPlazoDias] = useState<number | null>(inicial.plazoDias);
   const [validoHasta, setValidoHasta] = useState(inicial.validoHasta ?? "");
   const [formaPagoId, setFormaPagoId] = useState(inicial.formaPagoId ? String(inicial.formaPagoId) : "");
+  const [cuentaCobroId, setCuentaCobroId] = useState(inicial.cuentaCobroId ? String(inicial.cuentaCobroId) : "");
   const [retencion, setRetencion] = useState(String(inicial.retencionPct).replace(".", ","));
   const [campana, setCampana] = useState(inicial.campana ?? "");
   const [descripcion, setDescripcion] = useState(inicial.descripcion ?? "");
@@ -211,6 +221,7 @@ export function CondicionesDocumento({
   const esPresupuesto = tipo === "presupuesto";
   const pideFormaPago = requiereFormaPago(tipo);
   const faltaFormaPago = faltaFormaPagoDocumento(tipo, formaPagoId);
+  const muestraCuentaCobro = admiteCuentaCobro(tipo);
   const formaSeleccionada = formasPago.find((f) => String(f.id) === formaPagoId);
   // Plazos a elegir: solo si la forma de pago es aplazada (y no en presupuestos).
   const plazosForma = esPresupuesto ? [] : (formaSeleccionada?.plazos_dias ?? []);
@@ -231,6 +242,7 @@ export function CondicionesDocumento({
     plazoDias: plazosForma.includes(plazoDias ?? -1) ? plazoDias : null,
     validoHasta,
     formaPagoId: formaPagoId ? Number(formaPagoId) : null,
+    cuentaCobroId: cuentaCobroId ? Number(cuentaCobroId) : null,
     retencionPct: num(retencion),
     campana,
     descripcion,
@@ -242,6 +254,7 @@ export function CondicionesDocumento({
     datos.plazoDias === inicial.plazoDias &&
     datos.validoHasta === (inicial.validoHasta ?? "") &&
     datos.formaPagoId === inicial.formaPagoId &&
+    datos.cuentaCobroId === inicial.cuentaCobroId &&
     datos.retencionPct === inicial.retencionPct &&
     datos.campana.trim() === (inicial.campana ?? "") &&
     datos.descripcion.trim() === (inicial.descripcion ?? "") &&
@@ -336,6 +349,37 @@ export function CondicionesDocumento({
           </span>
         )}
       </label>
+      {muestraCuentaCobro && (
+        <label className={etiqueta}>
+          <span>Cuenta de cobro (IBAN)</span>
+          <select
+            id="cuenta-cobro-documento"
+            value={cuentaCobroId}
+            onChange={(e) => setCuentaCobroId(e.target.value)}
+            className={CAMPO}
+          >
+            <option value="">
+              {cuentaDefecto ? `Por defecto (${etiquetaCuentaCobro(cuentaDefecto)})` : "Sin especificar"}
+            </option>
+            {cuentas.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.banco} · {formatearIban(c.iban)}
+                {c.por_defecto ? " (por defecto)" : ""}
+                {!c.activa ? " (inactiva)" : ""}
+              </option>
+            ))}
+          </select>
+          {cuentas.every((c) => !c.activa) && (
+            <span className="text-xs font-normal text-texto-terciario">
+              No hay cuentas bancarias activas.{" "}
+              <Link href="/admin/ajustes/pagos" className="text-texto-marca hover:underline">
+                Añade una en Ajustes
+              </Link>
+              .
+            </span>
+          )}
+        </label>
+      )}
       <div className="grid grid-cols-2 gap-esp3">
         {esPresupuesto ? (
           <label className={etiqueta}>

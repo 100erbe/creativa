@@ -2,6 +2,7 @@ import {
   aplicarReglaVencimiento,
   METODOS_COBRO,
   reglaVencimiento,
+  resolverCuentaCobro,
   resolverVencimientoDefecto,
   sumarDias,
   textoFormaPago,
@@ -53,11 +54,11 @@ export default async function PaginaImprimirDocumento({
 
   const supabase = await createClient();
 
-  const [{ data: doc }, { data: lineas }, { data: empresa }] = await Promise.all([
+  const [{ data: doc }, { data: lineas }, { data: empresa }, { data: cuentasBancarias }] = await Promise.all([
     supabase
       .from("documentos")
       .select(
-        "*, clientes(razon_social, numero_documento, tipo_documento, direccion, codigo_postal, municipio, provincia, dias_vencimiento, vencimiento_dia_mes)",
+        "*, clientes(razon_social, numero_documento, tipo_documento, direccion, codigo_postal, municipio, provincia, dias_vencimiento, vencimiento_dia_mes, cuenta_cobro_id)",
       )
       .eq("id", documentoId)
       .maybeSingle(),
@@ -69,29 +70,31 @@ export default async function PaginaImprimirDocumento({
       .eq("documento_id", documentoId)
       .order("orden"),
     supabase.from("empresa").select("*").limit(1).maybeSingle(),
+    supabase
+      .from("cuentas_bancarias")
+      .select("id, banco, iban, por_defecto, activa")
+      .order("por_defecto", { ascending: false })
+      .order("id"),
   ]);
   if (!doc) notFound();
 
-  const [origen, cuenta] = await Promise.all([
-    doc.documento_origen_id
-      ? supabase
+  const origen = doc.documento_origen_id
+    ? (
+        await supabase
           .from("documentos")
           .select("numero_completo, fecha")
           .eq("id", doc.documento_origen_id)
           .maybeSingle()
-          .then((r) => r.data)
-      : null,
-    doc.cuenta_cobro_id
-      ? supabase
-          .from("cuentas_bancarias")
-          .select("banco")
-          .eq("id", doc.cuenta_cobro_id)
-          .maybeSingle()
-          .then((r) => r.data)
-      : null,
-  ]);
+      ).data
+    : null;
 
   const cliente = Array.isArray(doc.clientes) ? doc.clientes[0] : doc.clientes;
+  const cuentaPago = resolverCuentaCobro({
+    documentoCuentaId: doc.cuenta_cobro_id,
+    documentoIban: doc.iban_cobro,
+    clienteCuentaId: cliente?.cuenta_cobro_id,
+    cuentas: cuentasBancarias ?? [],
+  });
 
   // Un borrador aún no tiene el texto de pago ni el vencimiento congelados (se fijan al emitir): se muestra cómo quedarán.
   let textoPago = doc.texto_forma_pago;
@@ -206,7 +209,7 @@ export default async function PaginaImprimirDocumento({
     },
     regimenIva: doc.regimen_iva,
     motivoExencion: doc.motivo_exencion,
-    pago: { texto: textoPago, banco: cuenta?.banco ?? null, iban: doc.iban_cobro },
+    pago: { texto: textoPago, banco: cuentaPago.banco, iban: cuentaPago.iban },
     notasCliente: doc.notas_cliente,
     pagada,
   };

@@ -22,7 +22,7 @@ export default async function PaginaNuevoDocumento({
     (
       await supabase
         .from("clientes")
-        .select("id, razon_social, nombre_comercial, numero_documento, forma_pago_id")
+        .select("id, razon_social, nombre_comercial, numero_documento, forma_pago_id, cuenta_cobro_id")
         .eq("activo", true)
         .order("razon_social")
     ).data ?? [];
@@ -35,14 +35,28 @@ export default async function PaginaNuevoDocumento({
         .order("nombre")
     ).data ?? [];
 
+  const cargarCuentas = async () =>
+    (
+      await supabase
+        .from("cuentas_bancarias")
+        .select("id, banco, iban, por_defecto, activa")
+        .order("por_defecto", { ascending: false })
+        .order("id")
+    ).data ?? [];
+
   // Sin documento todavía → Paso 1: tipo + cliente.
   if (!documento) {
     const tipoInicial = (["presupuesto", "albaran", "factura"] as const).find((t) => t === tipo);
-    const [clientes, formasPago] = await Promise.all([cargarClientes(), cargarFormasPago()]);
+    const [clientes, formasPago, todasCuentas] = await Promise.all([
+      cargarClientes(),
+      cargarFormasPago(),
+      cargarCuentas(),
+    ]);
     return (
       <PasoCliente
         clientes={clientes}
         formasPago={formasPago}
+        cuentas={todasCuentas.filter((c) => c.activa)}
         tipoInicial={tipoInicial as TipoNuevoDocumento}
         clienteInicialId={Number(clienteParam) || undefined}
       />
@@ -53,7 +67,7 @@ export default async function PaginaNuevoDocumento({
   const { data: doc } = await supabase
     .from("documentos")
     .select(
-      "id, tipo, estado, cliente_id, documento_origen_id, forma_pago_id, suma_lineas, descuento_global_pct, descuento_global_importe, descuento_global_texto, importe_descuento, base_imponible, cuota_iva, total, campana_id, clientes(razon_social, nombre_comercial, descuento_habitual)",
+      "id, tipo, estado, cliente_id, documento_origen_id, forma_pago_id, cuenta_cobro_id, suma_lineas, descuento_global_pct, descuento_global_importe, descuento_global_texto, importe_descuento, base_imponible, cuota_iva, total, campana_id, clientes(razon_social, nombre_comercial, descuento_habitual)",
     )
     .eq("id", documentoId)
     .maybeSingle();
@@ -92,16 +106,23 @@ export default async function PaginaNuevoDocumento({
 
   // Paso 1 de nuevo: cambiar el cliente del borrador.
   if (paso === "cliente") {
-    const [clientes, formasPago] = await Promise.all([cargarClientes(), cargarFormasPago()]);
+    const [clientes, formasPago, todasCuentas] = await Promise.all([
+      cargarClientes(),
+      cargarFormasPago(),
+      cargarCuentas(),
+    ]);
+    const cuentasDisponibles = todasCuentas.filter((c) => c.activa || c.id === doc.cuenta_cobro_id);
     return (
       <PasoCliente
         clientes={clientes}
         formasPago={formasPago}
+        cuentas={cuentasDisponibles}
         documento={{
           id: doc.id,
           tipo: doc.tipo,
           cliente_id: doc.cliente_id,
           forma_pago_id: doc.forma_pago_id,
+          cuenta_cobro_id: doc.cuenta_cobro_id,
           // Una factura convertida o una versión de presupuesto conserva su tipo.
           tipoFijo: doc.documento_origen_id != null || !["presupuesto", "albaran", "factura"].includes(doc.tipo),
         }}
