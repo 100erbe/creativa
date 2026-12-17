@@ -7,19 +7,25 @@ import { ETIQUETA_SOPORTE, etiquetaEstado } from "@/lib/etiquetas";
 import { fechaMedia } from "@/lib/formato";
 import { campanaDe, type FotoFicha, type OtroPuntoContexto, type PuntoFicha } from "./tipos-punto";
 import { Tarjeta } from "@/components/ui/tarjeta";
+import { TarjetaMeteoPunto } from "@/components/shared/widget-meteo";
+import type { PrevisionZona } from "@/lib/meteo";
 
 /**
  * Parte de solo lectura de la ficha del punto (Server Component): cabecera, mapa, dirección,
- * incidencia y trabajo a realizar. Lo interactivo (fotos y botones) está en PanelPunto.
+ * tiempo previsto, incidencia y trabajo a realizar. Lo interactivo (fotos y botones) está en PanelPunto.
  */
 export function FichaPunto({
   punto,
   otrosPuntosCampana,
   fotos,
+  meteo = null,
+  hoy = "",
 }: {
   punto: PuntoFicha;
   otrosPuntosCampana: OtroPuntoContexto[];
   fotos: FotoFicha[];
+  meteo?: PrevisionZona | null;
+  hoy?: string;
 }) {
   const campana = campanaDe(punto);
 
@@ -98,6 +104,10 @@ export function FichaPunto({
           {punto.direccion}
           <span className="ml-auto text-xs text-texto-terciario">Abrir en Google Maps</span>
         </a>
+      )}
+
+      {meteo && hoy && (
+        <TarjetaMeteoPunto zona={meteo} fechaPrevista={punto.fecha_colocacion_prevista} hoy={hoy} />
       )}
 
       {punto.estado === "incidencia" && punto.incidencia && (

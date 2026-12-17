@@ -4,6 +4,7 @@ import { InsigniaMargen } from "@/components/ui/insignia-margen";
 import { cn } from "@/lib/cn";
 import { euros } from "@/lib/formato";
 import { MARGEN_BUENO_PCT, nivelMargen, type ResumenMargen } from "@/lib/margen";
+import type { DesgloseMargenFabInst } from "@/lib/desglose-fab-inst";
 import { BotonOjoMargenes, useMargenesVisibles } from "@/lib/margenes-visibles";
 
 const COLOR_BARRA = { bajo: "bg-texto-peligro", medio: "bg-texto-aviso", bueno: "bg-texto-exito" } as const;
@@ -15,10 +16,13 @@ const COLOR_BARRA = { bajo: "bg-texto-peligro", medio: "bg-texto-aviso", bueno: 
  */
 export function BloqueMargen({
   resumen,
+  desglose = null,
   previsto = false,
   className,
 }: {
   resumen: ResumenMargen;
+  /** Cuando el documento desglosa fabricación e instalación, el margen también se muestra separado. */
+  desglose?: DesgloseMargenFabInst | null;
   previsto?: boolean;
   className?: string;
 }) {
@@ -27,6 +31,7 @@ export function BloqueMargen({
   const nivel = nivelMargen(resumen.pct);
   // La barra llega al 100 % con el doble del margen «bueno» (70 %): así se ve la diferencia entre 20 y 40.
   const ancho = resumen.pct == null ? 0 : Math.max(0, Math.min(100, (resumen.pct / (MARGEN_BUENO_PCT * 2)) * 100));
+  const mostrarDesglose = Boolean(desglose && (desglose.fabricacion.hayDatos || desglose.instalacion.hayDatos));
 
   return (
     <section
@@ -46,17 +51,23 @@ export function BloqueMargen({
         </p>
       ) : (
         <>
+          {mostrarDesglose && desglose && (
+            <div className="flex flex-col gap-1.5 border-b border-borde-default pb-esp2 text-xs">
+              <FilaDesgloseMargen etiqueta="Fabricación" resumen={desglose.fabricacion} />
+              <FilaDesgloseMargen etiqueta="Instalación" resumen={desglose.instalacion} />
+            </div>
+          )}
           <div className="flex flex-col gap-1 text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-texto-secundario">Coste</span>
+              <span className="text-texto-secundario">Coste{mostrarDesglose ? " total" : ""}</span>
               <span className="tabular-nums text-texto-primario">{euros(resumen.coste)}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-texto-secundario">Beneficio</span>
+              <span className="text-texto-secundario">Beneficio{mostrarDesglose ? " total" : ""}</span>
               <span className="tabular-nums font-semibold text-texto-primario">{euros(resumen.beneficio)}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-texto-secundario">Margen</span>
+              <span className="text-texto-secundario">Margen{mostrarDesglose ? " total" : ""}</span>
               <InsigniaMargen pct={resumen.pct} />
             </div>
           </div>
@@ -75,5 +86,21 @@ export function BloqueMargen({
         </>
       )}
     </section>
+  );
+}
+
+function FilaDesgloseMargen({ etiqueta, resumen }: { etiqueta: string; resumen: ResumenMargen }) {
+  return (
+    <div className="flex items-center justify-between gap-esp2">
+      <span className="font-medium text-texto-secundario">{etiqueta}</span>
+      {resumen.hayDatos ? (
+        <span className="flex items-center gap-1.5 tabular-nums">
+          <span className="text-texto-primario">{euros(resumen.beneficio)}</span>
+          <InsigniaMargen pct={resumen.pct} />
+        </span>
+      ) : (
+        <span className="text-texto-terciario">Sin coste</span>
+      )}
+    </div>
   );
 }

@@ -85,3 +85,74 @@ export const crearBorradorReclamacion = accion(
     return { url: borrador.url, remitente: borrador.remitente };
   },
 );
+
+/**
+ * Crea un enlace seguro temporal (/r/<token>, 30 días) para que el cliente vea su estado de cuenta
+ * y descargue los PDF de las facturas vencidas, registra la reclamación vía WhatsApp en el historial
+ * y devuelve el enlace y la URL de WhatsApp listos para abrir.
+ */
+export const crearReclamacionWhatsapp = accion(
+  async (
+    clienteId: number,
+    datos: { telefono: string; mensaje: string; documentos: number[] },
+  ) => {
+    const adminUser = await exigirAdmin();
+    const { headers } = await import("next/headers");
+    const { urlPublicaApp } = await import("@/lib/url-publica");
+    const { normalizarTelefonoWhatsapp, urlWhatsapp } = await import("@/lib/whatsapp");
+
+    const telefonoNormalizado = normalizarTelefonoWhatsapp(datos.telefono);
+    if (!telefonoNormalizado) {
+      throw new Error("Escribe un número de teléfono válido (p. ej. 600 123 456 o +34 600 123 456).");
+    }
+
+    const supabase = await createClient();
+    const estadoCuenta = await cargarEstadoCuenta(supabase, clienteId);
+    if (!estadoCuenta) throw new Error("El cliente no existe.");
+    const { estado } = estadoCuenta;
+    if (estado.insolutas.length === 0) throw new Error("Este cliente no tiene facturas vencidas.");
+
+    const idsDocumentos = estado.insolutas.map((l) => l.id);
+    const { data: enlace, error: errorEnlace } = await supabase
+      .from("enlaces_reclamacion")
+      .insert({
+        cliente_id: clienteId,
+        documentos: idsDocumentos,
+        creado_por: adminUser.id,
+      })
+      .select("id, token")
+      .single();
+    if (errorEnlace || !enlace) throw new Error(errorEnlace?.message ?? "No se pudo crear el enlace seguro.");
+
+    const h = await headers();
+    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+    const protocolo = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+    const base = urlPublicaApp() ?? `${protocolo}://${host}`;
+    const urlEnlace = `${base}/r/${enlace.token}`;
+
+    const textoBase = datos.mensaje.trim();
+    const mensajeFinal = textoBase.includes("{ENLACE}")
+      ? textoBase.replaceAll("{ENLACE}", urlEnlace)
+      : `${textoBase}\n\nEstado de cuenta y facturas en PDF:\n${urlEnlace}`;
+
+    const { error: errorHist } = await supabase.from("reclamaciones").insert({
+      cliente_id: clienteId,
+      documentos: idsDocumentos,
+      total_insoluto: estado.totalAReclamar,
+      destinatarios: [`+${telefonoNormalizado}`],
+      asunto: "Reclamación vía WhatsApp",
+      remitente: "WhatsApp",
+      canal: "whatsapp",
+      enlace_id: enlace.id,
+    });
+    if (errorHist) console.error("Reclamación WhatsApp · historial:", errorHist.message);
+
+    revalidatePath(`/admin/clientes/${clienteId}`);
+    return {
+      token: enlace.token,
+      urlEnlace,
+      mensajeFinal,
+      whatsappUrl: urlWhatsapp(telefonoNormalizado, mensajeFinal),
+    };
+  },
+);

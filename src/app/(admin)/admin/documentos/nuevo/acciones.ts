@@ -23,7 +23,7 @@ import {
   type TipoUbicacion,
 } from "@/lib/mapa/zonas";
 import { accion, desenvolver } from "@/lib/accion";
-import { cuentaCobroPorDefecto } from "@/lib/documentos";
+import { cuentaCobroPorDefecto, esDocumentoEditable } from "@/lib/documentos";
 import { guardarProducto } from "../../catalogo/acciones";
 
 type Alcance = Database["public"]["Enums"]["alcance_servicio"];
@@ -203,7 +203,7 @@ export const cambiarTipo = accion(
   },
 );
 
-/** "Cambiar" cliente de un borrador ya creado (mantiene las líneas). */
+/** "Cambiar" cliente de un borrador o presupuesto abierto (mantiene las líneas). */
 export const cambiarCliente = accion(
   async (
     documentoId: number,
@@ -220,7 +220,9 @@ export const cambiarCliente = accion(
       .eq("id", documentoId)
       .maybeSingle();
     if (!doc) throw new Error("No se ha encontrado el documento.");
-    if (doc.estado !== "borrador") throw new Error("Solo se puede cambiar el cliente de un borrador.");
+    if (!esDocumentoEditable(doc.tipo, doc.estado)) {
+      throw new Error("Solo se puede cambiar el cliente de un borrador o presupuesto abierto.");
+    }
 
     const condiciones = await condicionesCliente(supabase, clienteId);
     const formaPagoFinal =
@@ -236,26 +238,52 @@ export const cambiarCliente = accion(
       await validarCuentaCobro(supabase, cuentaCobroFinal);
     }
 
+    let snapshotCliente: Record<string, string | null> = {};
+    if (doc.estado !== "borrador") {
+      const { data: c } = await supabase
+        .from("clientes")
+        .select("razon_social, numero_documento, direccion, codigo_postal, municipio, provincia, pais")
+        .eq("id", clienteId)
+        .single();
+      if (c) {
+        snapshotCliente = {
+          cliente_razon_social: c.razon_social,
+          cliente_documento: c.numero_documento,
+          cliente_direccion: c.direccion,
+          cliente_cp: c.codigo_postal,
+          cliente_municipio: c.municipio,
+          cliente_provincia: c.provincia,
+          cliente_pais: c.pais,
+        };
+      }
+    }
+
     const cambioFormaPago = formaPagoFinal !== doc.forma_pago_id;
     const cambioCuentaCobro = cuentaCobroFinal !== doc.cuenta_cobro_id;
+    let ibanActualizado: string | null | undefined = cambioCuentaCobro ? null : undefined;
+    if (doc.estado !== "borrador" && cambioCuentaCobro && cuentaCobroFinal != null) {
+      const { data: cb } = await supabase.from("cuentas_bancarias").select("iban").eq("id", cuentaCobroFinal).maybeSingle();
+      ibanActualizado = cb?.iban ?? null;
+    }
+
     const { error } = await supabase
       .from("documentos")
       .update({
         cliente_id: clienteId,
         ...condiciones,
+        ...snapshotCliente,
         forma_pago_id: formaPagoFinal,
         cuenta_cobro_id: cuentaCobroFinal,
         ...(cambioFormaPago ? { texto_forma_pago: null, plazo_dias: null } : {}),
-        ...(cambioCuentaCobro ? { iban_cobro: null } : {}),
+        ...(ibanActualizado !== undefined ? { iban_cobro: ibanActualizado } : {}),
       })
-      .eq("id", documentoId)
-      .eq("estado", "borrador");
+      .eq("id", documentoId);
     if (error) throw new Error(error.message);
     refrescar(documentoId);
   },
 );
 
-/** Actualiza la forma de pago de un borrador desde el paso 1. */
+/** Actualiza la forma de pago de un borrador o presupuesto abierto desde el paso 1. */
 export const actualizarFormaPagoBorrador = accion(async (documentoId: number, formaPagoId: number | null) => {
   await exigirAdmin();
   const supabase = await createClient();
@@ -263,23 +291,22 @@ export const actualizarFormaPagoBorrador = accion(async (documentoId: number, fo
 
   const { data: doc } = await supabase
     .from("documentos")
-    .select("estado, forma_pago_id")
+    .select("tipo, estado, forma_pago_id")
     .eq("id", documentoId)
     .maybeSingle();
   if (!doc) throw new Error("No se ha encontrado el documento.");
-  if (doc.estado !== "borrador") throw new Error("Solo se puede editar un borrador.");
+  if (!esDocumentoEditable(doc.tipo, doc.estado)) throw new Error("Solo se puede editar un borrador o presupuesto abierto.");
   if (doc.forma_pago_id === validada) return;
 
   const { error } = await supabase
     .from("documentos")
     .update({ forma_pago_id: validada, texto_forma_pago: null, plazo_dias: null })
-    .eq("id", documentoId)
-    .eq("estado", "borrador");
+    .eq("id", documentoId);
   if (error) throw new Error(error.message);
   refrescar(documentoId);
 });
 
-/** Actualiza la cuenta bancaria de cobro de un borrador desde el paso 1. */
+/** Actualiza la cuenta bancaria de cobro de un borrador o presupuesto abierto desde el paso 1. */
 export const actualizarCuentaCobroBorrador = accion(async (documentoId: number, cuentaCobroId: number | null) => {
   await exigirAdmin();
   const supabase = await createClient();
@@ -287,18 +314,23 @@ export const actualizarCuentaCobroBorrador = accion(async (documentoId: number, 
 
   const { data: doc } = await supabase
     .from("documentos")
-    .select("estado, cuenta_cobro_id")
+    .select("tipo, estado, cuenta_cobro_id")
     .eq("id", documentoId)
     .maybeSingle();
   if (!doc) throw new Error("No se ha encontrado el documento.");
-  if (doc.estado !== "borrador") throw new Error("Solo se puede editar un borrador.");
+  if (!esDocumentoEditable(doc.tipo, doc.estado)) throw new Error("Solo se puede editar un borrador o presupuesto abierto.");
   if (doc.cuenta_cobro_id === validada) return;
+
+  let iban: string | null = null;
+  if (doc.estado !== "borrador" && validada != null) {
+    const { data: cb } = await supabase.from("cuentas_bancarias").select("iban").eq("id", validada).maybeSingle();
+    iban = cb?.iban ?? null;
+  }
 
   const { error } = await supabase
     .from("documentos")
-    .update({ cuenta_cobro_id: validada, iban_cobro: null })
-    .eq("id", documentoId)
-    .eq("estado", "borrador");
+    .update({ cuenta_cobro_id: validada, iban_cobro: iban })
+    .eq("id", documentoId);
   if (error) throw new Error(error.message);
   refrescar(documentoId);
 });
@@ -312,42 +344,71 @@ type ArgsLinea = {
   altoCm?: number | null;
 };
 
-/** Precio de tarifa (cliente > tipo de cliente > volumen > formato > producto). */
+/** Precio de tarifa (cliente > tipo de cliente > volumen > formato > producto), incluyendo desglose fab/inst. */
 export const previsualizarPrecio = accion(async (args: ArgsLinea & { clienteId: number }) => {
   await exigirAdmin();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("previsualizar_precio", {
+  const comun = {
     p_producto: args.productoId,
     p_formato: args.formatoId,
     p_cliente: args.clienteId,
-    p_alcance: args.alcance,
     p_piezas: args.piezas,
     p_ancho_cm: args.anchoCm ?? null,
     p_alto_cm: args.altoCm ?? null,
-  });
+  };
+  if (args.alcance === "fabricacion_instalacion") {
+    const [resTotal, resFab, resInst] = await Promise.all([
+      supabase.rpc("previsualizar_precio", { ...comun, p_alcance: "fabricacion_instalacion" }),
+      supabase.rpc("previsualizar_precio", { ...comun, p_alcance: "fabricacion" }),
+      supabase.rpc("previsualizar_precio", { ...comun, p_alcance: "instalacion" }),
+    ]);
+    if (resTotal.error) throw new Error(resTotal.error.message);
+    const fila = resTotal.data?.[0];
+    return {
+      precio: Number(fila?.precio ?? 0),
+      cantidad: Number(fila?.cantidad ?? args.piezas),
+      precioFabricacion: Number(resFab.data?.[0]?.precio ?? 0),
+      precioInstalacion: Number(resInst.data?.[0]?.precio ?? 0),
+    };
+  }
+  const { data, error } = await supabase.rpc("previsualizar_precio", { ...comun, p_alcance: args.alcance });
   if (error) throw new Error(error.message);
   const fila = data?.[0];
-  return { precio: Number(fila?.precio ?? 0), cantidad: Number(fila?.cantidad ?? args.piezas) };
+  const precio = Number(fila?.precio ?? 0);
+  return {
+    precio,
+    cantidad: Number(fila?.cantidad ?? args.piezas),
+    precioFabricacion: args.alcance === "fabricacion" ? precio : null,
+    precioInstalacion: args.alcance === "instalacion" ? precio : null,
+  };
 });
 
 /**
  * Añade una línea del catálogo. Si `precio` es null se usa la tarifa;
- * si el admin lo ha cambiado a mano se guarda el precio escrito.
+ * si el admin lo ha cambiado a mano se guarda el precio escrito (y opcionalmente el desglose fab/inst).
  */
 export const anadirLinea = accion(async (
   documentoId: number,
   args: ArgsLinea & {
     precio: number | null;
+    precioFabricacion?: number | null;
+    precioInstalacion?: number | null;
     descuento: number;
     descripcion?: string;
     artista?: string;
     /** undefined = el coste del catálogo (lo copia la BD); número o null = escrito a mano. */
     coste?: number | null;
+    costeFabricacion?: number | null;
+    costeInstalacion?: number | null;
   },
 ) => {
   await exigirAdmin();
   validarNumeros(args.piezas, args.precio, args.descuento);
+  validarNumeros(undefined, args.precioFabricacion ?? null, undefined);
+  validarNumeros(undefined, args.precioInstalacion ?? null, undefined);
   validarCoste(args.coste);
+  validarCoste(args.costeFabricacion);
+  validarCoste(args.costeInstalacion);
   const supabase = await createClient();
   const { data: lineaId, error } = await supabase.rpc("anadir_linea", {
     p_documento: documentoId,
@@ -363,13 +424,22 @@ export const anadirLinea = accion(async (
     p_artista: args.artista?.trim() || null,
   });
   if (error) throw new Error(error.message);
-  if (args.coste !== undefined && lineaId != null) {
-    const { error: errorCoste } = await supabase
-      .from("lineas_documento")
-      .update({ coste_unitario: args.coste })
-      .eq("id", lineaId)
-      .eq("documento_id", documentoId);
-    if (errorCoste) throw new Error(errorCoste.message);
+
+  if (lineaId != null) {
+    const extra: Database["public"]["Tables"]["lineas_documento"]["Update"] = {};
+    if (args.precioFabricacion !== undefined) extra.precio_fabricacion = args.precioFabricacion;
+    if (args.precioInstalacion !== undefined) extra.precio_instalacion = args.precioInstalacion;
+    if (args.coste !== undefined) extra.coste_unitario = args.coste;
+    if (args.costeFabricacion !== undefined) extra.coste_fabricacion = args.costeFabricacion;
+    if (args.costeInstalacion !== undefined) extra.coste_instalacion = args.costeInstalacion;
+    if (Object.keys(extra).length > 0) {
+      const { error: errorExtra } = await supabase
+        .from("lineas_documento")
+        .update(extra)
+        .eq("id", lineaId)
+        .eq("documento_id", documentoId);
+      if (errorExtra) throw new Error(errorExtra.message);
+    }
   }
   refrescar(documentoId);
 });
@@ -407,9 +477,11 @@ export const anadirLineaLibre = accion(
     }
     const supabase = await createClient();
 
-    const { data: doc } = await supabase.from("documentos").select("estado").eq("id", documentoId).maybeSingle();
+    const { data: doc } = await supabase.from("documentos").select("tipo, estado").eq("id", documentoId).maybeSingle();
     if (!doc) throw new Error("No se ha encontrado el documento.");
-    if (doc.estado !== "borrador") throw new Error("Solo se pueden añadir líneas a un borrador.");
+    if (!esDocumentoEditable(doc.tipo, doc.estado)) {
+      throw new Error("Solo se pueden añadir líneas a un borrador o presupuesto abierto.");
+    }
 
     if (args.guardarEnCatalogo && args.categoriaId) {
       const alcance: Alcance =
@@ -488,30 +560,74 @@ export const anadirLineaLibre = accion(
   },
 );
 
-/** Edición en la tabla de líneas: cantidad, precio unitario, descuento y concepto. */
+/** Edición en la tabla de líneas: cantidad, precio unitario (o desglose fab/inst), descuento, coste y concepto. */
 export const actualizarLinea = accion(async (
   documentoId: number,
   lineaId: number,
   cambios: {
     piezas?: number;
     precio_unitario?: number;
+    precio_fabricacion?: number | null;
+    precio_instalacion?: number | null;
     descuento_pct?: number;
     descripcion?: string;
     artista?: string | null;
     /** Coste interno € por unidad (null = sin coste). */
     coste_unitario?: number | null;
+    coste_fabricacion?: number | null;
+    coste_instalacion?: number | null;
   },
 ) => {
   await exigirAdmin();
   validarNumeros(cambios.piezas, cambios.precio_unitario, cambios.descuento_pct);
+  validarNumeros(undefined, cambios.precio_fabricacion ?? null, undefined);
+  validarNumeros(undefined, cambios.precio_instalacion ?? null, undefined);
   validarCoste(cambios.coste_unitario);
+  validarCoste(cambios.coste_fabricacion);
+  validarCoste(cambios.coste_instalacion);
   if (cambios.descripcion !== undefined && !cambios.descripcion.trim()) {
     throw new Error("El concepto no puede quedar vacío.");
   }
   const supabase = await createClient();
+  const payload = { ...cambios };
+  if (payload.artista !== undefined) {
+    payload.artista = payload.artista?.trim() || null;
+  }
+  // Si se editan precio_fabricacion o precio_instalacion, mantener precio_unitario = fab + inst.
+  if (
+    (payload.precio_fabricacion !== undefined || payload.precio_instalacion !== undefined) &&
+    payload.precio_unitario === undefined
+  ) {
+    const { data: actual } = await supabase
+      .from("lineas_documento")
+      .select("precio_fabricacion, precio_instalacion")
+      .eq("id", lineaId)
+      .eq("documento_id", documentoId)
+      .maybeSingle();
+    const fab = payload.precio_fabricacion !== undefined ? payload.precio_fabricacion : (actual?.precio_fabricacion ?? 0);
+    const inst = payload.precio_instalacion !== undefined ? payload.precio_instalacion : (actual?.precio_instalacion ?? 0);
+    payload.precio_unitario = Math.round(((fab ?? 0) + (inst ?? 0)) * 10000) / 10000;
+  }
+  // Si se editan coste_fabricacion o coste_instalacion, sincronizar coste_unitario.
+  if (
+    (payload.coste_fabricacion !== undefined || payload.coste_instalacion !== undefined) &&
+    payload.coste_unitario === undefined
+  ) {
+    const { data: actual } = await supabase
+      .from("lineas_documento")
+      .select("coste_fabricacion, coste_instalacion")
+      .eq("id", lineaId)
+      .eq("documento_id", documentoId)
+      .maybeSingle();
+    const cFab = payload.coste_fabricacion !== undefined ? payload.coste_fabricacion : (actual?.coste_fabricacion ?? null);
+    const cInst = payload.coste_instalacion !== undefined ? payload.coste_instalacion : (actual?.coste_instalacion ?? null);
+    payload.coste_unitario =
+      cFab == null && cInst == null ? null : Math.round(((cFab ?? 0) + (cInst ?? 0)) * 10000) / 10000;
+  }
+
   const { error } = await supabase
     .from("lineas_documento")
-    .update(cambios.artista !== undefined ? { ...cambios, artista: cambios.artista?.trim() || null } : cambios)
+    .update(payload)
     .eq("id", lineaId)
     .eq("documento_id", documentoId);
   if (error) throw new Error(error.message);

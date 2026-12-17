@@ -7,6 +7,7 @@ import { Icono } from "@/components/ui/iconos";
 import { PasosDocumento } from "@/components/admin/pasos-documento";
 import { euros, fechaMedia } from "@/lib/formato";
 import {
+  ETIQUETA_ALCANCE,
   ETIQUETA_CAUSA_RECTIFICACION,
   ETIQUETA_COBRO,
   ETIQUETA_ESTADO_DOC,
@@ -14,6 +15,7 @@ import {
   admiteCuentaCobro,
   clasificarAgingCobro,
   cuentaCobroPorDefecto,
+  esDocumentoEditable,
   faltaFormaPagoDocumento,
   formatearIban,
   reglaVencimiento,
@@ -34,11 +36,14 @@ import {
   ProveedorCondiciones,
   RevisionDocumento,
 } from "./controles";
+import { SelectorCampanaDocumento } from "./selector-campana";
+import { SelectorDesgloseFabInst } from "@/components/admin/selector-desglose-fab-inst";
 import { lanzarSiError } from "@/lib/supabase/consulta";
 import { DetailLayout } from "@/components/shared/detail-layout";
 import { Tarjeta } from "@/components/ui/tarjeta";
 import { BloqueMargen } from "@/components/ui/bloque-margen";
 import { resumirMargen } from "@/lib/margen";
+import { expandirLineasDesglose, resumirMargenDesglosado } from "@/lib/desglose-fab-inst";
 import { FilaDescuentoGlobal } from "@/components/admin/fila-descuento-global";
 
 export const dynamic = "force-dynamic";
@@ -69,7 +74,9 @@ export default async function PaginaDocumento({
       .maybeSingle(),
     supabase
       .from("lineas_documento")
-      .select("id, descripcion, artista, cantidad, unidad, precio_unitario, recargo_acabados, descuento_pct, iva_pct, importe, coste_unitario")
+      .select(
+        "id, descripcion, artista, alcance, cantidad, unidad, precio_unitario, precio_fabricacion, precio_instalacion, recargo_acabados, descuento_pct, iva_pct, importe, coste_unitario, coste_fabricacion, coste_instalacion",
+      )
       .eq("documento_id", documentoId)
       .order("orden"),
     supabase
@@ -88,6 +95,15 @@ export default async function PaginaDocumento({
   if (!doc) notFound();
 
   const esBorrador = doc.estado === "borrador";
+  // Factura en borrador ya creada desde este presupuesto/albarán: se sigue con ella en lugar de convertir otra vez.
+  const facturaEnBorradorId = (derivados ?? []).find((d) => d.tipo === "factura" && !d.numero_completo)?.id ?? null;
+  // Versión nueva de este presupuesto aún en borrador.
+  const versionEnBorradorId =
+    doc.tipo === "presupuesto"
+      ? ((derivados ?? []).find((d) => d.tipo === "presupuesto" && !d.numero_completo)?.id ?? null)
+      : null;
+  const esEditable = esDocumentoEditable(doc.tipo, doc.estado) && !facturaEnBorradorId && !versionEnBorradorId;
+  const admiteCampana = doc.estado !== "anulado" && ["presupuesto", "albaran", "factura"].includes(doc.tipo);
   const etiquetaDescuento =
     doc.descuento_global_texto?.trim() ||
     (doc.descuento_global_importe != null
@@ -111,6 +127,7 @@ export default async function PaginaDocumento({
   const [
     { data: origen },
     { data: campanaVinculada },
+    { data: campanasCliente },
     [{ data: formasPago }, { data: empresaBorrador }],
     // Destinatarios del email: contactos marcados como "recibe las facturas" + el email de facturación.
     [{ data: contactosFactura }, { data: empresa }],
@@ -131,7 +148,15 @@ export default async function PaginaDocumento({
           .eq("campana_id", doc.campana_id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
-    esBorrador
+    admiteCampana
+      ? supabase
+          .from("campanas")
+          .select("id, nombre, estado")
+          .eq("cliente_id", doc.cliente_id)
+          .neq("estado", "cancelada")
+          .order("creado_en", { ascending: false })
+      : Promise.resolve({ data: [] }),
+    esEditable
       ? Promise.all([
           supabase.from("formas_pago").select("id, nombre, dias_vencimiento, plazos_dias").order("nombre"),
           supabase.from("empresa").select("vencimiento_defecto_dias, vencimiento_defecto_dia_mes").eq("id", 1).maybeSingle(),
@@ -258,13 +283,11 @@ export default async function PaginaDocumento({
     texto: `${nombreDocumento} por importe de ${euros(Number(doc.total))}.`,
   };
   const filasLineas = lineas ?? [];
-  // Factura en borrador ya creada desde este presupuesto/albarán: se sigue con ella en lugar de convertir otra vez.
-  const facturaEnBorradorId = (derivados ?? []).find((d) => d.tipo === "factura" && !d.numero_completo)?.id ?? null;
-  // Versión nueva de este presupuesto aún en borrador.
-  const versionEnBorradorId =
-    doc.tipo === "presupuesto"
-      ? ((derivados ?? []).find((d) => d.tipo === "presupuesto" && !d.numero_completo)?.id ?? null)
-      : null;
+  const filasVisibles = expandirLineasDesglose(filasLineas, doc.desglosar_fab_inst);
+  const tieneFabInst = filasLineas.some((l) => l.alcance === "fabricacion_instalacion");
+  const desgloseMargen = doc.desglosar_fab_inst
+    ? resumirMargenDesglosado(filasLineas, Number(doc.descuento_global_pct))
+    : null;
   const vencido = validezVencida(doc.tipo, doc.estado, doc.valido_hasta);
   // El tipo se puede cambiar en un borrador propio (no en una factura convertida ni en una versión).
   const tipoCambiable =
@@ -478,20 +501,39 @@ export default async function PaginaDocumento({
 
       <div className="flex flex-col gap-esp6 xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-esp4">
-          <Tarjeta disposicion="libre" relleno="ninguno" className="flex flex-col gap-1 px-esp6 py-esp4">
-            <p className="text-xs text-texto-terciario">Cliente</p>
-            <p className="text-sm font-medium text-texto-primario">{razonSocial}</p>
-            {nif && <p className="text-xs text-texto-secundario">{nif}</p>}
-            {direccion && <p className="text-xs text-texto-secundario">{direccion}</p>}
+          <Tarjeta disposicion="libre" relleno="ninguno" className="flex items-start gap-esp3 px-esp6 py-esp4">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <p className="text-xs text-texto-terciario">Cliente</p>
+              <Link
+                href={`/admin/clientes/${doc.cliente_id}`}
+                className="w-fit text-sm font-medium text-texto-marca hover:underline"
+              >
+                {razonSocial}
+              </Link>
+              {nif && <p className="text-xs text-texto-secundario">{nif}</p>}
+              {direccion && <p className="text-xs text-texto-secundario">{direccion}</p>}
+            </div>
+            <Link
+              href={`/admin/clientes/${doc.cliente_id}`}
+              className="shrink-0 text-sm font-medium text-texto-marca hover:underline"
+            >
+              Abrir ficha
+            </Link>
           </Tarjeta>
 
-          {(campanaVinculada || esBorrador) && (
-            <Tarjeta disposicion="libre" relleno="ninguno" className="flex items-center gap-esp3 px-esp6 py-esp4">
-              <div className="flex-1">
+          {(campanaVinculada || admiteCampana) && (
+            <Tarjeta disposicion="libre" relleno="ninguno" className="flex flex-wrap items-center gap-esp3 px-esp6 py-esp4">
+              <div className="min-w-0 flex-1">
                 <p className="text-xs text-texto-terciario">Campaña</p>
                 {campanaVinculada ? (
                   <p className="text-sm font-medium text-texto-primario">
-                    {campanaVinculada.campana} ·{" "}
+                    <Link
+                      href={`/admin/campanas/${campanaVinculada.campana_id}`}
+                      className="text-texto-marca hover:underline"
+                    >
+                      {campanaVinculada.campana}
+                    </Link>{" "}
+                    ·{" "}
                     <span className="font-normal text-texto-secundario">
                       {campanaVinculada.puntos_totales} puntos
                     </span>
@@ -500,27 +542,22 @@ export default async function PaginaDocumento({
                   <p className="text-sm text-texto-secundario">Sin campaña vinculada</p>
                 )}
               </div>
-              {esBorrador && (
-                <Link
-                  href={`/admin/documentos/nuevo?documento=${doc.id}&paso=campana`}
-                  className="text-sm font-medium text-texto-marca"
-                >
-                  {campanaVinculada ? "Editar puntos" : "Añadir campaña"}
-                </Link>
-              )}
-              {campanaVinculada && (
-                <Link
-                  href={`/admin/campanas/${campanaVinculada.campana_id}`}
-                  className="text-sm font-medium text-texto-marca"
-                >
-                  Abrir
-                </Link>
-              )}
+              <SelectorCampanaDocumento
+                documentoId={doc.id}
+                campanaActualId={doc.campana_id}
+                campanas={campanasCliente ?? []}
+                esEditable={esEditable}
+              />
             </Tarjeta>
           )}
 
           <Tarjeta disposicion="libre" relleno="ninguno" className="flex flex-col gap-esp3 px-esp6 py-esp5">
-            <h2 className="text-titulo-panel text-texto-primario">Líneas</h2>
+            <div className="flex flex-wrap items-center justify-between gap-esp2">
+              <h2 className="text-titulo-panel text-texto-primario">Líneas</h2>
+              {esEditable && (tieneFabInst || doc.desglosar_fab_inst) && (
+                <SelectorDesgloseFabInst documentoId={doc.id} desglosar={doc.desglosar_fab_inst} />
+              )}
+            </div>
             <div className="flex flex-col divide-y divide-borde-default">
               <div className="hidden grid-cols-[1fr_90px_90px_60px_100px] gap-esp3 pb-esp2 text-xs text-texto-terciario md:grid">
                 <span>Descripción</span>
@@ -529,13 +566,18 @@ export default async function PaginaDocumento({
                 <span className="text-right">Dto.</span>
                 <span className="text-right">Importe</span>
               </div>
-              {filasLineas.map((l) => (
+              {filasVisibles.map((l) => (
                 <div
-                  key={l.id}
+                  key={l.claveVisual}
                   className="grid grid-cols-[1fr_auto] gap-x-esp3 gap-y-1 py-esp3 md:grid-cols-[1fr_90px_90px_60px_100px]"
                 >
                   <span className="text-sm text-texto-primario">
                     {l.descripcion}
+                    {l.parteDesglose && (
+                      <span className="ml-2 inline-flex rounded bg-fondo-sutil px-1.5 py-0.5 align-middle text-micro font-medium text-texto-secundario">
+                        {ETIQUETA_ALCANCE[l.parteDesglose] ?? l.parteDesglose}
+                      </span>
+                    )}
                     {l.artista && <span className="block text-xs text-texto-secundario">{l.artista}</span>}
                   </span>
                   <span className="text-right text-sm font-medium text-texto-primario md:order-last">
@@ -555,8 +597,8 @@ export default async function PaginaDocumento({
               {filasLineas.length === 0 && (
                 <p className="py-esp4 text-sm text-texto-terciario">Este documento no tiene líneas.</p>
               )}
-              {/* Línea de descuento global: editable en el borrador, informativa una vez emitido */}
-              {esBorrador && filasLineas.length > 0 ? (
+              {/* Línea de descuento global: editable en borrador y presupuesto abierto, informativa una vez emitido */}
+              {esEditable && filasLineas.length > 0 ? (
                 <FilaDescuentoGlobal
                   key={`dto-${doc.descuento_global_pct}-${doc.descuento_global_importe ?? ""}-${doc.descuento_global_texto ?? ""}-${doc.importe_descuento}`}
                   documentoId={doc.id}
@@ -633,6 +675,7 @@ export default async function PaginaDocumento({
                   })),
                   Number(doc.descuento_global_pct),
                 )}
+                desglose={desgloseMargen}
                 previsto={doc.tipo === "presupuesto"}
               />
             )}
@@ -692,7 +735,7 @@ export default async function PaginaDocumento({
             )}
           </Tarjeta>
 
-          {esBorrador && (
+          {esEditable && (
             <Tarjeta
               id="condiciones"
               disposicion="libre"

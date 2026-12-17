@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { BotonAvisos } from "@/components/ui/boton-avisos";
 import { headers } from "next/headers";
 import { urlPublicaApp } from "@/lib/url-publica";
@@ -21,7 +22,11 @@ import {
 import { BotonEliminarCampana } from "../boton-eliminar-campana";
 import { ProveedorAnadirPunto, TarjetaPuntoCampana, ZonaMapaCampana, type PuntoCampanaData } from "./anadir-punto";
 import { AvisoFinalizar, ControlesPunto, EditarCampana, EnlaceCliente } from "./controles";
+import { DocumentosCampana, type DocumentoCampanaItem } from "./documentos-campana";
 import { DetailLayout } from "@/components/shared/detail-layout";
+import { BadgeMeteoPunto, FranjaMeteoCampana } from "@/components/shared/widget-meteo";
+import { claveCoordenadas, obtenerPrevisionesPorZona, previsionParaFecha } from "@/lib/meteo";
+import { hoyEnEspana } from "@/lib/redondeo";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +57,7 @@ export default async function PaginaCampana({
   const resultadosBase = await Promise.all([
     supabase
       .from("campanas")
-      .select("id, codigo, nombre, estado, fecha_inicio, fecha_fin, descripcion, documento_id, clientes(razon_social)")
+      .select("id, codigo, nombre, estado, fecha_inicio, fecha_fin, descripcion, documento_id, cliente_id, clientes(razon_social)")
       .eq("id", campanaId)
       .maybeSingle(),
     supabase
@@ -113,12 +118,33 @@ export default async function PaginaCampana({
 
   const fechasCampana = { inicio: campana.fecha_inicio, fin: campana.fecha_fin };
 
-  // Artículos de los presupuestos/facturas vinculados y piezas ya repartidas entre los puntos.
-  const [articulosCampana, docsPorCampana] = await Promise.all([
+  // Artículos de los presupuestos/facturas vinculados, documentos y previsión meteorológica.
+  const [articulosCampana, docsPorCampana, { data: docsCliente }, previsionesMeteo] = await Promise.all([
     articulosDeCampana(supabase, campanaId),
     documentosAsociadosACampanas(supabase, [{ id: campana.id, documento_id: campana.documento_id }]),
+    supabase
+      .from("documentos")
+      .select("id, tipo, estado, numero_completo, fecha, total, campana_id")
+      .eq("cliente_id", campana.cliente_id)
+      .in("tipo", ["factura", "presupuesto", "albaran"])
+      .neq("estado", "anulado")
+      .order("fecha", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(100),
+    obtenerPrevisionesPorZona(
+      (puntos ?? []).map((p) => ({ latitud: Number(p.latitud), longitud: Number(p.longitud) })),
+    ),
   ]);
   const documentosAsociados = docsPorCampana.get(campana.id) ?? [];
+  const docsClienteLista: DocumentoCampanaItem[] = (docsCliente ?? []).map((d) => ({
+    ...d,
+    total: Number(d.total),
+  }));
+  const documentosVinculados = docsClienteLista.filter(
+    (d) => d.campana_id === campana.id || d.id === campana.documento_id,
+  );
+  const idsVinculados = new Set(documentosVinculados.map((d) => d.id));
+  const documentosDisponibles = docsClienteLista.filter((d) => !idsVinculados.has(d.id));
   const repartidas = new Map<number, number>();
   for (const p of puntos ?? []) {
     if (p.linea_id != null) repartidas.set(p.linea_id, (repartidas.get(p.linea_id) ?? 0) + Number(p.piezas ?? 0));
@@ -179,6 +205,28 @@ export default async function PaginaCampana({
   const totalFotos = (fotos ?? []).length;
   const porcentaje = lista.length > 0 ? Math.round((hechos / lista.length) * 100) : 0;
 
+  // Previsión meteorológica para la zona principal de instalación y cada punto.
+  const hoy = hoyEnEspana();
+  const puntoPrincipalMeteo =
+    lista.find(
+      (p) =>
+        (p.estado === "pendiente" || p.estado === "incidencia") &&
+        p.fecha_colocacion_prevista != null &&
+        p.fecha_colocacion_prevista >= hoy,
+    ) ??
+    lista.find((p) => p.estado !== "retirado") ??
+    lista[0] ??
+    null;
+  const zonaPrincipalMeteo = puntoPrincipalMeteo
+    ? previsionesMeteo.get(claveCoordenadas(Number(puntoPrincipalMeteo.latitud), Number(puntoPrincipalMeteo.longitud))) ??
+      null
+    : null;
+  const fechasConPuntos = lista
+    .filter((p) => p.estado !== "retirado" && p.fecha_colocacion_prevista != null)
+    .map((p) => p.fecha_colocacion_prevista!);
+  const etiquetaZonaMeteo =
+    puntoPrincipalMeteo?.direccion ?? (puntoPrincipalMeteo ? nombreVisiblePunto(puntoPrincipalMeteo.nombre) : null);
+
   // Enlace para el cliente con la dirección pública fija de la app; la de la petición solo como último recurso.
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
@@ -213,7 +261,12 @@ export default async function PaginaCampana({
               </div>
 
               <div className="mt-1 flex flex-wrap items-center gap-x-esp3 gap-y-1 text-xs text-texto-secundario">
-                <span className="font-medium text-texto-primario">{cliente?.razon_social ?? "Sin cliente"}</span>
+                <Link
+                  href={`/admin/clientes/${campana.cliente_id}`}
+                  className="font-medium text-texto-marca hover:underline"
+                >
+                  {cliente?.razon_social ?? "Sin cliente"}
+                </Link>
                 {campana.fecha_inicio && campana.fecha_fin && (
                   <span className="tabular-nums text-texto-terciario">
                     {fechaCorta(campana.fecha_inicio)} – {fechaCorta(campana.fecha_fin)}
@@ -310,6 +363,15 @@ export default async function PaginaCampana({
         <AvisoFinalizar campanaId={campanaId} />
       )}
 
+      {zonaPrincipalMeteo && (
+        <FranjaMeteoCampana
+          zona={zonaPrincipalMeteo}
+          fechasConPuntos={fechasConPuntos}
+          hoy={hoy}
+          etiquetaZona={etiquetaZonaMeteo}
+        />
+      )}
+
       <ProveedorAnadirPunto
         campanaId={campanaId}
         articulos={articulosPunto}
@@ -355,6 +417,13 @@ export default async function PaginaCampana({
                 });
               const fotosPunto = (fotos ?? []).filter((f) => f.punto_id === p.id);
               const esIncidencia = p.estado === "incidencia";
+              const previsionPunto =
+                p.fecha_colocacion_prevista && p.estado !== "retirado"
+                  ? previsionParaFecha(
+                      previsionesMeteo.get(claveCoordenadas(Number(p.latitud), Number(p.longitud))),
+                      p.fecha_colocacion_prevista,
+                    )
+                  : null;
 
               return (
                 <TarjetaPuntoCampana
@@ -383,9 +452,12 @@ export default async function PaginaCampana({
                               {p.piezas != null ? ` · ${num(Number(p.piezas))} ud` : ""}
                             </span>
                           </p>
-                          <Insignia tono={TONO_POR_ESTADO[p.estado] ?? "neutro"} className="shrink-0">
-                            {ETIQUETA_ESTADO[p.estado] ?? p.estado}
-                          </Insignia>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {previsionPunto && <BadgeMeteoPunto dia={previsionPunto} />}
+                            <Insignia tono={TONO_POR_ESTADO[p.estado] ?? "neutro"}>
+                              {ETIQUETA_ESTADO[p.estado] ?? p.estado}
+                            </Insignia>
+                          </div>
                         </div>
 
                         {p.direccion && <p className="truncate text-xs text-texto-secundario">{p.direccion}</p>}
@@ -481,7 +553,14 @@ export default async function PaginaCampana({
       </section>
       </ProveedorAnadirPunto>
 
-      {/* Bloque 4: Enlace público para el cliente al final */}
+      {/* Bloque 4: Facturas y presupuestos vinculados */}
+      <DocumentosCampana
+        campanaId={campanaId}
+        vinculados={documentosVinculados}
+        disponibles={documentosDisponibles}
+      />
+
+      {/* Bloque 5: Enlace público para el cliente al final */}
       <section className="flex flex-col gap-esp2 rounded-xl border border-borde-default bg-fondo-superficie px-esp4 py-esp4 sm:flex-row sm:items-center sm:gap-esp4 md:px-esp5">
         <span className="shrink-0 text-etiqueta uppercase text-texto-secundario">
           Enlace cliente

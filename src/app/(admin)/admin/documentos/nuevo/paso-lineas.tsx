@@ -16,6 +16,7 @@ import { FormularioArticulo } from "./formulario-articulo";
 import { Tarjeta } from "@/components/ui/tarjeta";
 import { BloqueMargen } from "@/components/ui/bloque-margen";
 import { resumirMargen } from "@/lib/margen";
+import { resumirMargenDesglosado } from "@/lib/desglose-fab-inst";
 
 export type { Cabecera, SituacionCliente, ProductoCatalogo, CategoriaOpcion };
 export type { FormatoCatalogo } from "./lineas-comun";
@@ -37,6 +38,10 @@ export function PasoLineas({
 }) {
   const router = useRouter();
   const etiquetaTipo = ETIQUETA_TIPO[documento.tipo] ?? "Documento";
+  const esEmitido = documento.estado !== "borrador";
+  const desgloseMargen = documento.desglosar_fab_inst
+    ? resumirMargenDesglosado(lineas, documento.descuento_global_pct)
+    : null;
 
   const recientesVisibles = recientes
     .map((r) => {
@@ -50,12 +55,25 @@ export function PasoLineas({
     <div className="flex flex-col gap-esp5">
       <div className="flex flex-wrap items-center gap-esp3">
         <div className="flex-1">
-          <p className="text-xs text-texto-terciario">Documentos / Nuevo</p>
+          <p className="text-xs text-texto-terciario">
+            {esEmitido ? `Documentos / ${documento.numero_completo ?? etiquetaTipo}` : "Documentos / Nuevo"}
+          </p>
           <h1 className="text-2xl font-bold text-texto-primario md:text-titulo-pagina">
-            {etiquetaTipo} en borrador
+            {esEmitido
+              ? `Editando ${etiquetaTipo.toLowerCase()} ${documento.numero_completo ?? ""}`.trim()
+              : `${etiquetaTipo} en borrador`}
           </h1>
         </div>
-        <BotonSalirBorrador documentoId={documento.id} />
+        {esEmitido ? (
+          <Link
+            href={`/admin/documentos/${documento.id}`}
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-borde-campo bg-fondo-superficie px-esp4 text-sm font-medium text-texto-primario hover:bg-fondo-sutil"
+          >
+            Volver al {etiquetaTipo.toLowerCase()}
+          </Link>
+        ) : (
+          <BotonSalirBorrador documentoId={documento.id} />
+        )}
       </div>
 
       <PasosDocumento actual={2} documentoId={documento.id} />
@@ -107,6 +125,7 @@ export function PasoLineas({
           <TablaLineas
             documentoId={documento.id}
             lineas={lineas}
+            desglosarFabInst={documento.desglosar_fab_inst}
             descuentoGlobalPct={documento.descuento_global_pct}
             descuentoGlobal={{
               pct: documento.descuento_global_pct,
@@ -142,6 +161,7 @@ export function PasoLineas({
             {lineas.length > 0 && (
               <BloqueMargen
                 resumen={resumirMargen(lineas, documento.descuento_global_pct)}
+                desglose={desgloseMargen}
                 previsto={documento.tipo === "presupuesto"}
               />
             )}
@@ -160,9 +180,15 @@ export function PasoLineas({
               <Boton
                 className="md:flex-1"
                 disabled={lineas.length === 0}
-                onClick={() => router.push(`/admin/documentos/nuevo?documento=${documento.id}&paso=campana`)}
+                onClick={() =>
+                  router.push(
+                    esEmitido
+                      ? `/admin/documentos/${documento.id}`
+                      : `/admin/documentos/nuevo?documento=${documento.id}&paso=campana`,
+                  )
+                }
               >
-                Continuar
+                {esEmitido ? "Listo" : "Continuar"}
               </Boton>
             </BarraAccion>
             {lineas.length === 0 && (

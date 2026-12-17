@@ -13,9 +13,10 @@ import type { Linea } from "./lineas-comun";
 import { eliminarOptimista, useSinOcultos } from "@/lib/eliminacion-optimista";
 import { Tarjeta } from "@/components/ui/tarjeta";
 import { InsigniaMargen } from "@/components/ui/insignia-margen";
-import { margenLinea } from "@/lib/margen";
+import { baseNetaLinea, calcularMargen, margenLinea } from "@/lib/margen";
 import { useMargenesVisibles } from "@/lib/margenes-visibles";
 import { FilaDescuentoGlobal } from "@/components/admin/fila-descuento-global";
+import { SelectorDesgloseFabInst } from "@/components/admin/selector-desglose-fab-inst";
 
 /** Lista dinámica y compacta de lo ya añadido; se actualiza con cada router.refresh(). */
 export function ListaCompacta({ lineas }: { lineas: Linea[] }) {
@@ -45,29 +46,38 @@ export function ListaCompacta({ lineas }: { lineas: Linea[] }) {
 }
 
 // ---------------------------------------------------------------------
-//  Formulario para añadir un artículo del catálogo (inserción rápida)
+//  Tabla de líneas editables (con desglose opcional fab / inst)
 // ---------------------------------------------------------------------
 
 export function TablaLineas({
   documentoId,
   lineas: lineasServidor,
+  desglosarFabInst = false,
   descuentoGlobalPct = 0,
   descuentoGlobal,
 }: {
   documentoId: number;
   lineas: Linea[];
+  desglosarFabInst?: boolean;
   descuentoGlobalPct?: number;
   /** Línea de descuento global, editable al final de la lista. */
   descuentoGlobal?: { pct: number; importeFijo: number | null; texto: string | null; aplicado: number };
 }) {
   const lineas = useSinOcultos(lineasServidor, (l) => `linea:${l.id}`);
   const margenesVisibles = useMargenesVisibles();
+  const tieneFabInst = lineas.some((l) => l.alcance === "fabricacion_instalacion");
+
   return (
     <Tarjeta disposicion="libre" relleno="ninguno" className="flex flex-col gap-esp3 px-esp4 py-esp4 md:overflow-x-auto md:px-esp6 md:py-esp5">
-      <div>
-        <h2 className="text-titulo-panel text-texto-primario">Artículos · {lineas.length}</h2>
-        {lineas.length > 0 && (
-          <p className="text-xs text-texto-terciario">Toca cantidad, precio o descuento para cambiarlos.</p>
+      <div className="flex flex-wrap items-start justify-between gap-esp2">
+        <div>
+          <h2 className="text-titulo-panel text-texto-primario">Artículos · {lineas.length}</h2>
+          {lineas.length > 0 && (
+            <p className="text-xs text-texto-terciario">Toca cantidad, precio o descuento para cambiarlos.</p>
+          )}
+        </div>
+        {(tieneFabInst || desglosarFabInst) && (
+          <SelectorDesgloseFabInst documentoId={documentoId} desglosar={desglosarFabInst} />
         )}
       </div>
       <div className="hidden min-w-[620px] grid-cols-[1fr_80px_100px_70px_100px_24px] gap-esp3 text-xs font-medium text-texto-terciario md:grid">
@@ -81,9 +91,10 @@ export function TablaLineas({
       <div className="flex flex-col divide-y divide-borde-default md:min-w-[620px]">
         {lineas.map((l) => (
           <FilaLinea
-            key={`${l.id}-${l.piezas}-${l.precio_unitario}-${l.descuento_pct}-${l.descripcion}-${l.artista ?? ""}-${l.coste_unitario ?? ""}`}
+            key={`${l.id}-${l.piezas}-${l.precio_unitario}-${l.precio_fabricacion ?? ""}-${l.precio_instalacion ?? ""}-${l.descuento_pct}-${l.descripcion}-${l.artista ?? ""}-${l.coste_unitario ?? ""}-${l.coste_fabricacion ?? ""}-${l.coste_instalacion ?? ""}`}
             documentoId={documentoId}
             linea={l}
+            desglosarFabInst={desglosarFabInst}
             descuentoGlobalPct={descuentoGlobalPct}
             margenesVisibles={margenesVisibles}
           />
@@ -110,11 +121,13 @@ export function TablaLineas({
 function FilaLinea({
   documentoId,
   linea,
+  desglosarFabInst,
   descuentoGlobalPct,
   margenesVisibles,
 }: {
   documentoId: number;
   linea: Linea;
+  desglosarFabInst: boolean;
   descuentoGlobalPct: number;
   margenesVisibles: boolean;
 }) {
@@ -124,10 +137,34 @@ function FilaLinea({
   const [descripcion, setDescripcion] = useState(linea.descripcion);
   const [piezas, setPiezas] = useState(texto(linea.piezas, 3));
   const [precio, setPrecio] = useState(texto(linea.precio_unitario, 4));
+  const [precioFab, setPrecioFab] = useState(
+    linea.precio_fabricacion == null ? "" : texto(linea.precio_fabricacion, 4),
+  );
+  const [precioInst, setPrecioInst] = useState(
+    linea.precio_instalacion == null ? "" : texto(linea.precio_instalacion, 4),
+  );
   const [descuento, setDescuento] = useState(texto(linea.descuento_pct));
   const [artista, setArtista] = useState(linea.artista ?? "");
   const [coste, setCoste] = useState(linea.coste_unitario == null ? "" : texto(linea.coste_unitario, 4));
+  const [costeFab, setCosteFab] = useState(linea.coste_fabricacion == null ? "" : texto(linea.coste_fabricacion, 4));
+  const [costeInst, setCosteInst] = useState(
+    linea.coste_instalacion == null ? "" : texto(linea.coste_instalacion, 4),
+  );
+
+  const esDesglosada = desglosarFabInst && linea.alcance === "fabricacion_instalacion";
   const margen = margenLinea(linea, descuentoGlobalPct);
+
+  // Márgenes parciales (Fabricación e Instalación) cuando el desglose está activo.
+  const importeFab = Math.round(linea.cantidad * ((linea.precio_fabricacion ?? 0) + linea.recargo_acabados) * (1 - linea.descuento_pct / 100) * 100) / 100;
+  const importeInst = Math.round((linea.importe - importeFab) * 100) / 100;
+  const margenFab =
+    esDesglosada && linea.coste_fabricacion != null
+      ? calcularMargen(baseNetaLinea(importeFab, descuentoGlobalPct), Math.round(linea.cantidad * linea.coste_fabricacion * 100) / 100)
+      : null;
+  const margenInst =
+    esDesglosada && linea.coste_instalacion != null
+      ? calcularMargen(baseNetaLinea(importeInst, descuentoGlobalPct), Math.round(linea.cantidad * linea.coste_instalacion * 100) / 100)
+      : null;
 
   function guardar(cambios: Parameters<typeof actualizarLinea>[2]) {
     setError(null);
@@ -148,8 +185,28 @@ function FilaLinea({
     guardar({ [campo]: n });
   }
 
+  function confirmarPrecioParcial(valor: string, original: number | null, campo: "precio_fabricacion" | "precio_instalacion", restaurar: () => void) {
+    const n = valor.trim() === "" ? 0 : num(valor);
+    if (!Number.isFinite(n) || n < 0) return restaurar();
+    if (original != null && Math.abs(n - original) < 0.00005) return;
+    guardar({ [campo]: n });
+  }
+
+  function confirmarCosteParcial(valor: string, original: number | null, campo: "coste_fabricacion" | "coste_instalacion", restaurar: () => void) {
+    if (valor.trim() === "") {
+      if (original != null) guardar({ [campo]: null });
+      return;
+    }
+    const n = num(valor);
+    if (!Number.isFinite(n) || n < 0) return restaurar();
+    if (original != null && Math.abs(n - original) < 0.00005) return;
+    guardar({ [campo]: n });
+  }
+
   const celda =
     "h-11 w-full rounded-lg border border-borde-campo bg-fondo-superficie px-esp2 text-right text-base text-texto-primario outline-none focus:border-borde-foco md:h-8 md:border-transparent md:bg-transparent md:text-sm md:hover:border-borde-default md:focus:bg-fondo-superficie";
+  const inputCompacto =
+    "h-9 w-24 rounded-md border border-borde-campo bg-fondo-superficie px-esp2 text-right text-sm text-texto-primario outline-none placeholder:text-texto-terciario focus:border-borde-foco md:h-7 md:text-xs";
   const etiquetaMovil = "text-micro text-texto-terciario md:hidden";
   const alPulsarEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") e.currentTarget.blur();
@@ -205,6 +262,7 @@ function FilaLinea({
           <span className={etiquetaMovil}>Precio €</span>
           <input
             value={precio}
+            disabled={esDesglosada}
             onChange={(e) => setPrecio(e.target.value)}
             onBlur={() =>
               confirmarNumero(precio, linea.precio_unitario, "precio_unitario", () =>
@@ -215,7 +273,8 @@ function FilaLinea({
             inputMode="decimal"
             enterKeyHint="done"
             aria-label="Precio unitario"
-            className={celda}
+            title={esDesglosada ? "Suma de fabricación + instalación (edita abajo)" : undefined}
+            className={cn(celda, esDesglosada && "cursor-not-allowed text-texto-secundario")}
           />
         </label>
         <label className="flex flex-col gap-0.5">
@@ -253,43 +312,134 @@ function FilaLinea({
           <Icono nombre="eliminar" size={16} />
         </button>
       </div>
-      {margenesVisibles && (
-        <div className="mt-esp1 flex flex-wrap items-center gap-x-esp3 gap-y-1 rounded-md bg-fondo-sutil/70 px-esp2 py-1 text-xs text-texto-secundario">
-          <label className="flex items-center gap-esp1">
-            Coste {UNIDAD[linea.unidad] ? `€/${UNIDAD[linea.unidad]}` : "€"}
+
+      {/* Desglose editable de precio (Fabricación + Instalación) */}
+      {esDesglosada && (
+        <div className="mt-esp1 flex flex-wrap items-center gap-x-esp4 gap-y-1.5 rounded-md border border-borde-default bg-fondo-superficie px-esp3 py-1.5 text-xs text-texto-secundario">
+          <label className="flex items-center gap-1.5">
+            <span className="font-medium text-texto-primario">Fabricación</span>
             <input
-              value={coste}
-              onChange={(e) => setCoste(e.target.value)}
-              onBlur={() => {
-                const original = linea.coste_unitario;
-                if (coste.trim() === "") {
-                  if (original != null) guardar({ coste_unitario: null });
-                  return;
-                }
-                const n = num(coste);
-                if (!Number.isFinite(n) || n < 0) {
-                  return setCoste(original == null ? "" : texto(original, 4));
-                }
-                if (original == null || Math.abs(n - original) >= 0.00005) guardar({ coste_unitario: n });
-              }}
+              value={precioFab}
+              onChange={(e) => setPrecioFab(e.target.value)}
+              onBlur={() =>
+                confirmarPrecioParcial(precioFab, linea.precio_fabricacion, "precio_fabricacion", () =>
+                  setPrecioFab(linea.precio_fabricacion == null ? "" : texto(linea.precio_fabricacion, 4)),
+                )
+              }
               onKeyDown={alPulsarEnter}
               inputMode="decimal"
-              enterKeyHint="done"
-              placeholder="Sin coste"
-              aria-label="Coste interno unitario"
-              className="h-9 w-24 rounded-md border border-borde-campo bg-fondo-superficie px-esp2 text-right text-sm text-texto-primario outline-none placeholder:text-texto-terciario focus:border-borde-foco md:h-7 md:text-xs"
+              placeholder="0,00"
+              aria-label="Precio unitario de fabricación"
+              className={inputCompacto}
             />
+            <span className="tabular-nums text-texto-terciario">({euros(importeFab)})</span>
           </label>
-          {margen ? (
+          <label className="flex items-center gap-1.5">
+            <span className="font-medium text-texto-primario">Instalación</span>
+            <input
+              value={precioInst}
+              onChange={(e) => setPrecioInst(e.target.value)}
+              onBlur={() =>
+                confirmarPrecioParcial(precioInst, linea.precio_instalacion, "precio_instalacion", () =>
+                  setPrecioInst(linea.precio_instalacion == null ? "" : texto(linea.precio_instalacion, 4)),
+                )
+              }
+              onKeyDown={alPulsarEnter}
+              inputMode="decimal"
+              placeholder="0,00"
+              aria-label="Precio unitario de instalación"
+              className={inputCompacto}
+            />
+            <span className="tabular-nums text-texto-terciario">({euros(importeInst)})</span>
+          </label>
+        </div>
+      )}
+
+      {margenesVisibles && (
+        <div className="mt-esp1 flex flex-wrap items-center gap-x-esp3 gap-y-1.5 rounded-md bg-fondo-sutil/70 px-esp2 py-1 text-xs text-texto-secundario">
+          {esDesglosada ? (
             <>
-              <span className="tabular-nums">Coste {euros(margen.coste)}</span>
-              <span className="tabular-nums">
-                Beneficio <strong className="font-medium text-texto-primario">{euros(margen.beneficio)}</strong>
-              </span>
-              <InsigniaMargen pct={margen.pct} />
+              <label className="flex items-center gap-1">
+                Coste fab.
+                <input
+                  value={costeFab}
+                  onChange={(e) => setCosteFab(e.target.value)}
+                  onBlur={() =>
+                    confirmarCosteParcial(costeFab, linea.coste_fabricacion, "coste_fabricacion", () =>
+                      setCosteFab(linea.coste_fabricacion == null ? "" : texto(linea.coste_fabricacion, 4)),
+                    )
+                  }
+                  onKeyDown={alPulsarEnter}
+                  inputMode="decimal"
+                  placeholder="Sin coste"
+                  aria-label="Coste interno de fabricación"
+                  className={inputCompacto}
+                />
+              </label>
+              {margenFab && <InsigniaMargen pct={margenFab.pct} />}
+              <label className="flex items-center gap-1">
+                Coste inst.
+                <input
+                  value={costeInst}
+                  onChange={(e) => setCosteInst(e.target.value)}
+                  onBlur={() =>
+                    confirmarCosteParcial(costeInst, linea.coste_instalacion, "coste_instalacion", () =>
+                      setCosteInst(linea.coste_instalacion == null ? "" : texto(linea.coste_instalacion, 4)),
+                    )
+                  }
+                  onKeyDown={alPulsarEnter}
+                  inputMode="decimal"
+                  placeholder="Sin coste"
+                  aria-label="Coste interno de instalación"
+                  className={inputCompacto}
+                />
+              </label>
+              {margenInst && <InsigniaMargen pct={margenInst.pct} />}
+              {margen && (
+                <span className="ml-auto tabular-nums">
+                  Total: <strong className="font-medium text-texto-primario">{euros(margen.beneficio)}</strong>
+                </span>
+              )}
             </>
           ) : (
-            <InsigniaMargen pct={null} />
+            <>
+              <label className="flex items-center gap-esp1">
+                Coste {UNIDAD[linea.unidad] ? `€/${UNIDAD[linea.unidad]}` : "€"}
+                <input
+                  value={coste}
+                  onChange={(e) => setCoste(e.target.value)}
+                  onBlur={() => {
+                    const original = linea.coste_unitario;
+                    if (coste.trim() === "") {
+                      if (original != null) guardar({ coste_unitario: null });
+                      return;
+                    }
+                    const n = num(coste);
+                    if (!Number.isFinite(n) || n < 0) {
+                      return setCoste(original == null ? "" : texto(original, 4));
+                    }
+                    if (original == null || Math.abs(n - original) >= 0.00005) guardar({ coste_unitario: n });
+                  }}
+                  onKeyDown={alPulsarEnter}
+                  inputMode="decimal"
+                  enterKeyHint="done"
+                  placeholder="Sin coste"
+                  aria-label="Coste interno unitario"
+                  className={inputCompacto}
+                />
+              </label>
+              {margen ? (
+                <>
+                  <span className="tabular-nums">Coste {euros(margen.coste)}</span>
+                  <span className="tabular-nums">
+                    Beneficio <strong className="font-medium text-texto-primario">{euros(margen.beneficio)}</strong>
+                  </span>
+                  <InsigniaMargen pct={margen.pct} />
+                </>
+              ) : (
+                <InsigniaMargen pct={null} />
+              )}
+            </>
           )}
         </div>
       )}

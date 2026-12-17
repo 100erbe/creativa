@@ -5,6 +5,8 @@ import { obtenerUsuarioActual } from "@/lib/supabase/usuario";
 import { esGeometriaZona, esTipoUbicacion, type TipoUbicacion } from "@/lib/mapa/zonas";
 import { PanelPunto } from "./panel-punto";
 import { FichaPunto } from "./ficha-punto";
+import { obtenerPrevisionZona } from "@/lib/meteo";
+import { hoyEnEspana } from "@/lib/redondeo";
 
 export const dynamic = "force-dynamic";
 
@@ -48,11 +50,14 @@ export default async function PaginaPunto({
 
   if (!punto) notFound();
 
-  // URLs firmadas (el bucket es privado) para mostrar las fotos ya subidas: una sola llamada para todas.
+  // URLs firmadas (el bucket es privado) + previsión meteorológica en paralelo.
   const listaFotos = fotos ?? [];
-  const { data: firmadas } = listaFotos.length
-    ? await supabase.storage.from("fotos-puntos").createSignedUrls(listaFotos.map((f) => f.url_foto), 60 * 60)
-    : { data: [] };
+  const [{ data: firmadas }, meteoZona] = await Promise.all([
+    listaFotos.length
+      ? supabase.storage.from("fotos-puntos").createSignedUrls(listaFotos.map((f) => f.url_foto), 60 * 60)
+      : Promise.resolve({ data: [] }),
+    obtenerPrevisionZona(Number(punto.latitud), Number(punto.longitud)),
+  ]);
   const urlPorRuta = new Map((firmadas ?? []).map((s) => [s.path, s.error ? null : s.signedUrl]));
   const fotosConUrl = listaFotos.map((f) => ({ ...f, url: urlPorRuta.get(f.url_foto) ?? null }));
 
@@ -81,7 +86,13 @@ export default async function PaginaPunto({
   return (
     <div className="flex flex-col gap-esp5 px-esp4 pt-esp5">
       {/* Solo lectura, desde el servidor (no viaja como JS al móvil). */}
-      <FichaPunto punto={puntoFicha} otrosPuntosCampana={otrosPuntosCampana} fotos={fotosConUrl} />
+      <FichaPunto
+        punto={puntoFicha}
+        otrosPuntosCampana={otrosPuntosCampana}
+        fotos={fotosConUrl}
+        meteo={meteoZona}
+        hoy={hoyEnEspana()}
+      />
       <PanelPunto
         punto={puntoFicha}
         asignacion={asignacion}

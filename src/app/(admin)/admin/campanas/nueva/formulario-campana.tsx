@@ -6,16 +6,32 @@ import { Boton } from "@/components/ui/boton";
 import { CAMPO } from "@/components/ui/panel-busqueda";
 import { SelectorFecha } from "@/components/ui/selector-fecha";
 import { desenvolver } from "@/lib/accion";
+import { ETIQUETA_TIPO } from "@/lib/documentos";
+import { euros, fechaMedia } from "@/lib/formato";
 import { crearCampanaNueva } from "./acciones";
 
 type Cliente = { id: number; razon_social: string; nombre_comercial: string | null };
+type DocumentoOpcion = {
+  id: number;
+  cliente_id: number;
+  tipo: string;
+  estado: string;
+  numero_completo: string | null;
+  fecha: string;
+  total: number;
+  campana_id: number | null;
+};
 
 export function FormularioCampana({
   clientes,
+  documentos,
   clienteInicialId,
+  documentoInicialId,
 }: {
   clientes: Cliente[];
+  documentos: DocumentoOpcion[];
   clienteInicialId?: number;
+  documentoInicialId?: number;
 }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
@@ -23,10 +39,17 @@ export function FormularioCampana({
   const [clienteId, setClienteId] = useState(
     clienteInicialId && clientes.some((c) => c.id === clienteInicialId) ? String(clienteInicialId) : "",
   );
+  const [documentoId, setDocumentoId] = useState(
+    documentoInicialId && documentos.some((d) => d.id === documentoInicialId) ? String(documentoInicialId) : "",
+  );
   const [nombre, setNombre] = useState("");
   const [inicio, setInicio] = useState("");
   const [fin, setFin] = useState("");
   const [descripcion, setDescripcion] = useState("");
+
+  const documentosCliente = clienteId
+    ? documentos.filter((d) => d.cliente_id === Number(clienteId))
+    : [];
 
   const etiqueta = "flex flex-col gap-1 text-xs font-medium text-texto-secundario";
 
@@ -45,6 +68,7 @@ export function FormularioCampana({
                 fechaInicio: inicio,
                 fechaFin: fin,
                 descripcion,
+                documentoId: documentoId ? Number(documentoId) : null,
               }),
             );
             router.push(`/admin/campanas/${id}`);
@@ -56,7 +80,15 @@ export function FormularioCampana({
     >
       <label className={etiqueta}>
         Cliente *
-        <select value={clienteId} onChange={(e) => setClienteId(e.target.value)} required className={CAMPO}>
+        <select
+          value={clienteId}
+          onChange={(e) => {
+            setClienteId(e.target.value);
+            setDocumentoId("");
+          }}
+          required
+          className={CAMPO}
+        >
           <option value="">Elige un cliente…</option>
           {clientes.map((c) => (
             <option key={c.id} value={c.id}>
@@ -66,6 +98,27 @@ export function FormularioCampana({
           ))}
         </select>
       </label>
+      {clienteId && (
+        <label className={etiqueta}>
+          Factura o presupuesto vinculado (opcional)
+          <select value={documentoId} onChange={(e) => setDocumentoId(e.target.value)} className={CAMPO}>
+            <option value="">
+              {documentosCliente.length === 0
+                ? "Este cliente no tiene facturas ni presupuestos"
+                : "Sin vincular ahora"}
+            </option>
+            {documentosCliente.map((d) => {
+              const tipo = ETIQUETA_TIPO[d.tipo] ?? d.tipo;
+              return (
+                <option key={d.id} value={d.id}>
+                  {tipo} {d.numero_completo ?? "(borrador)"} · {fechaMedia(d.fecha)} · {euros(d.total)}
+                  {d.campana_id != null ? " (ya en otra campaña)" : ""}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+      )}
       <label className={etiqueta}>
         Nombre de la campaña *
         <input

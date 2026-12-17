@@ -3,7 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { exigirAdmin } from "@/lib/supabase/exigir-admin";
-import { ETIQUETA_CAUSA_RECTIFICACION, METODOS_COBRO, type CausaRectificacion, type MetodoCobro } from "@/lib/documentos";
+import {
+  ETIQUETA_CAUSA_RECTIFICACION,
+  METODOS_COBRO,
+  esDocumentoEditable,
+  sumarDias,
+  textoFormaPago,
+  type CausaRectificacion,
+  type MetodoCobro,
+} from "@/lib/documentos";
 import { accion } from "@/lib/accion";
 
 function refrescar(id?: number) {
@@ -374,16 +382,50 @@ export const guardarCabecera = accion(async (documentoId: number, d: DatosCabece
 
   const { data: doc } = await supabase
     .from("documentos")
-    .select("fecha, estado, cuenta_cobro_id")
+    .select("tipo, fecha, estado, cuenta_cobro_id, fecha_vencimiento")
     .eq("id", documentoId)
     .maybeSingle();
   if (!doc) throw new Error("No se ha encontrado el documento.");
-  if (doc.estado !== "borrador") throw new Error("Solo se pueden editar los documentos en borrador.");
+  if (!esDocumentoEditable(doc.tipo, doc.estado)) {
+    throw new Error("Solo se pueden editar borradores o presupuestos abiertos.");
+  }
   if (d.fechaVencimiento && d.fechaVencimiento < doc.fecha) {
     throw new Error("El vencimiento no puede ser anterior a la fecha del documento.");
   }
   if (d.validoHasta && d.validoHasta < doc.fecha) {
     throw new Error("«Válido hasta» no puede ser anterior a la fecha del documento.");
+  }
+
+  let textoFormaPagoFinal: string | null = null;
+  let ibanCobroFinal: string | null | undefined = undefined;
+  if (doc.estado !== "borrador") {
+    if (d.formaPagoId != null) {
+      const { data: forma } = await supabase
+        .from("formas_pago")
+        .select("texto_factura, dias_vencimiento")
+        .eq("id", d.formaPagoId)
+        .maybeSingle();
+      if (forma?.texto_factura) {
+        const venc = plazo
+          ? sumarDias(doc.fecha, plazo)
+          : (d.fechaVencimiento || doc.fecha_vencimiento || sumarDias(doc.fecha, forma.dias_vencimiento ?? 30));
+        textoFormaPagoFinal = textoFormaPago(forma.texto_factura, plazo, venc);
+      }
+    }
+    if (d.cuentaCobroId !== doc.cuenta_cobro_id) {
+      if (d.cuentaCobroId != null) {
+        const { data: cuenta } = await supabase
+          .from("cuentas_bancarias")
+          .select("iban")
+          .eq("id", d.cuentaCobroId)
+          .maybeSingle();
+        ibanCobroFinal = cuenta?.iban ?? null;
+      } else {
+        ibanCobroFinal = null;
+      }
+    }
+  } else if (d.cuentaCobroId !== doc.cuenta_cobro_id) {
+    ibanCobroFinal = null;
   }
 
   const { error } = await supabase
@@ -393,25 +435,48 @@ export const guardarCabecera = accion(async (documentoId: number, d: DatosCabece
       plazo_dias: plazo,
       valido_hasta: d.validoHasta || null,
       forma_pago_id: d.formaPagoId,
-      // Al emitir, el texto de pago se copia de la forma de pago elegida.
-      texto_forma_pago: null,
+      texto_forma_pago: textoFormaPagoFinal,
       cuenta_cobro_id: d.cuentaCobroId,
-      // Al emitir, el IBAN se copia de la cuenta elegida (o la cuenta por defecto si queda vacía).
-      ...(d.cuentaCobroId !== doc.cuenta_cobro_id ? { iban_cobro: null } : {}),
+      ...(ibanCobroFinal !== undefined ? { iban_cobro: ibanCobroFinal } : {}),
       retencion_pct: d.retencionPct,
       campana: d.campana.trim() || null,
       descripcion: d.descripcion.trim() || null,
       notas_cliente: d.notasCliente.trim() || null,
     })
-    .eq("id", documentoId)
-    .eq("estado", "borrador");
+    .eq("id", documentoId);
   if (error) throw new Error(error.message);
 
   refrescar(documentoId);
 });
 
 /**
- * Línea de descuento global de un borrador, editada sobre la propia línea.
+ * Cambia el modo de presentación de fabricación/instalación en un documento editable
+ * (precio único vs filas separadas + margen desglosado).
+ */
+export const guardarDesgloseFabInst = accion(async (documentoId: number, desglosar: boolean) => {
+  await exigirAdmin();
+  const supabase = await createClient();
+  const { data: doc } = await supabase
+    .from("documentos")
+    .select("tipo, estado")
+    .eq("id", documentoId)
+    .maybeSingle();
+  if (!doc) throw new Error("No se ha encontrado el documento.");
+  if (!esDocumentoEditable(doc.tipo, doc.estado)) {
+    throw new Error("Solo se puede cambiar el desglose en borradores o presupuestos abiertos.");
+  }
+
+  const { error } = await supabase
+    .from("documentos")
+    .update({ desglosar_fab_inst: Boolean(desglosar) })
+    .eq("id", documentoId);
+  if (error) throw new Error(error.message);
+
+  refrescar(documentoId);
+});
+
+/**
+ * Línea de descuento global de un borrador o presupuesto abierto, editada sobre la propia línea.
  * - `importe` (€) puesto: manda sobre el %, y la base de datos deduce el % para repartirlo por IVA.
  * - `importe` vacío: descuento en % (0 = sin descuento).
  * Los totales se recalculan solos en la base de datos.
@@ -426,11 +491,13 @@ export const guardarDescuentoGlobal = accion(
     const supabase = await createClient();
     const { data: doc } = await supabase
       .from("documentos")
-      .select("estado, suma_lineas")
+      .select("tipo, estado, suma_lineas")
       .eq("id", documentoId)
       .maybeSingle();
     if (!doc) throw new Error("No se ha encontrado el documento.");
-    if (doc.estado !== "borrador") throw new Error("Solo se pueden editar los documentos en borrador.");
+    if (!esDocumentoEditable(doc.tipo, doc.estado)) {
+      throw new Error("Solo se pueden editar borradores o presupuestos abiertos.");
+    }
     if (d.importe != null && d.importe > Math.abs(Number(doc.suma_lineas)) + 0.005) {
       throw new Error("El descuento no puede ser mayor que la suma de las líneas.");
     }
@@ -442,8 +509,7 @@ export const guardarDescuentoGlobal = accion(
         ...(d.importe == null ? { descuento_global_pct: d.pct } : {}),
         descuento_global_texto: d.texto.trim() || null,
       })
-      .eq("id", documentoId)
-      .eq("estado", "borrador");
+      .eq("id", documentoId);
     if (error) throw new Error(error.message);
 
     refrescar(documentoId);
@@ -474,4 +540,72 @@ export const eliminarBorradoresVacios = accion(async () => {
 
   refrescar();
   return ids.length;
+});
+
+/**
+ * Vincula o desvincula una campaña en cualquier factura, presupuesto o albarán
+ * (tanto en borrador como emitido: campana_id no es un dato fiscal).
+ */
+export const vincularCampanaDocumento = accion(async (documentoId: number, campanaId: number | null) => {
+  await exigirAdmin();
+  const supabase = await createClient();
+
+  const { data: doc } = await supabase
+    .from("documentos")
+    .select("id, cliente_id, tipo, estado, campana_id")
+    .eq("id", documentoId)
+    .maybeSingle();
+  if (!doc) throw new Error("No se ha encontrado el documento.");
+  if (doc.estado === "anulado" || doc.tipo === "rectificativa" || doc.tipo === "recibo") {
+    throw new Error("Este documento no se puede vincular a una campaña.");
+  }
+
+  const anteriorCampanaId = doc.campana_id;
+  if (campanaId != null) {
+    const { data: campana } = await supabase
+      .from("campanas")
+      .select("id, cliente_id, documento_id, estado")
+      .eq("id", campanaId)
+      .maybeSingle();
+    if (!campana) throw new Error("No se ha encontrado la campaña.");
+    if (campana.cliente_id !== doc.cliente_id) {
+      throw new Error("La campaña pertenece a otro cliente.");
+    }
+    if (campana.estado === "cancelada") {
+      throw new Error("No se puede vincular a una campaña cancelada.");
+    }
+
+    const { error } = await supabase.from("documentos").update({ campana_id: campanaId }).eq("id", documentoId);
+    if (error) throw new Error(error.message);
+
+    if (campana.documento_id == null) {
+      await supabase.from("campanas").update({ documento_id: documentoId }).eq("id", campanaId);
+    }
+    revalidatePath(`/admin/campanas/${campanaId}`);
+  } else {
+    const { error } = await supabase.from("documentos").update({ campana_id: null }).eq("id", documentoId);
+    if (error) throw new Error(error.message);
+  }
+
+  if (anteriorCampanaId && anteriorCampanaId !== campanaId) {
+    const { data: ant } = await supabase
+      .from("campanas")
+      .select("documento_id")
+      .eq("id", anteriorCampanaId)
+      .maybeSingle();
+    if (ant?.documento_id === documentoId) {
+      const { data: otro } = await supabase
+        .from("documentos")
+        .select("id")
+        .eq("campana_id", anteriorCampanaId)
+        .order("id")
+        .limit(1)
+        .maybeSingle();
+      await supabase.from("campanas").update({ documento_id: otro?.id ?? null }).eq("id", anteriorCampanaId);
+    }
+    revalidatePath(`/admin/campanas/${anteriorCampanaId}`);
+  }
+
+  refrescar(documentoId);
+  revalidatePath("/admin/campanas");
 });
