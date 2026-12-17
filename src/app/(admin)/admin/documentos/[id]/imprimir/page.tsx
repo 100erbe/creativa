@@ -65,7 +65,7 @@ export default async function PaginaImprimirDocumento({
     supabase
       .from("lineas_documento")
       .select(
-        "id, descripcion, artista, alcance, unidad, piezas, cantidad, ancho_cm, alto_cm, precio_unitario, recargo_acabados, descuento_pct, iva_pct, importe",
+        "id, descripcion, artista, alcance, unidad, piezas, cantidad, ancho_cm, alto_cm, precio_unitario, precio_fabricacion, precio_instalacion, recargo_acabados, descuento_pct, iva_pct, importe",
       )
       .eq("documento_id", documentoId)
       .order("orden"),
@@ -154,6 +154,7 @@ export default async function PaginaImprimirDocumento({
     fechaOperacion: doc.fecha_operacion,
     fechaVencimiento: fechaVencimientoPreview,
     validoHasta: doc.valido_hasta,
+    desglosarFabInst: doc.desglosar_fab_inst,
     empresa: {
       nombreComercial: empresa?.nombre_comercial ?? null,
       razonSocial: empresa?.razon_social ?? null,

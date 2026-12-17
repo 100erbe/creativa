@@ -6,6 +6,7 @@ import { PasoCliente } from "./paso-cliente";
 import { PasoLineas, type ProductoCatalogo, type SituacionCliente } from "./paso-lineas";
 import { PasoCampana } from "./paso-campana";
 import type { TipoNuevoDocumento } from "./acciones";
+import { esDocumentoEditable } from "@/lib/documentos";
 import { esGeometriaZona, esTipoUbicacion, type TipoUbicacion } from "@/lib/mapa/zonas";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +68,7 @@ export default async function PaginaNuevoDocumento({
   const { data: doc } = await supabase
     .from("documentos")
     .select(
-      "id, tipo, estado, cliente_id, documento_origen_id, forma_pago_id, cuenta_cobro_id, suma_lineas, descuento_global_pct, descuento_global_importe, descuento_global_texto, importe_descuento, base_imponible, cuota_iva, total, campana_id, clientes(razon_social, nombre_comercial, descuento_habitual)",
+      "id, tipo, estado, numero_completo, desglosar_fab_inst, cliente_id, documento_origen_id, forma_pago_id, cuenta_cobro_id, suma_lineas, descuento_global_pct, descuento_global_importe, descuento_global_texto, importe_descuento, base_imponible, cuota_iva, total, campana_id, clientes(razon_social, nombre_comercial, descuento_habitual)",
     )
     .eq("id", documentoId)
     .maybeSingle();
@@ -75,7 +76,7 @@ export default async function PaginaNuevoDocumento({
   if (!doc) {
     return <p className="text-sm text-texto-peligro">No se ha encontrado el documento #{documentoId}.</p>;
   }
-  if (doc.estado !== "borrador") {
+  if (!esDocumentoEditable(doc.tipo, doc.estado)) {
     return (
       <p className="text-sm text-texto-secundario">
         Este documento ya está emitido y no se puede editar.{" "}
@@ -90,6 +91,9 @@ export default async function PaginaNuevoDocumento({
   const cabecera = {
     id: doc.id,
     tipo: doc.tipo,
+    estado: doc.estado,
+    numero_completo: doc.numero_completo,
+    desglosar_fab_inst: doc.desglosar_fab_inst,
     cliente_id: doc.cliente_id,
     cliente: cliente?.nombre_comercial || cliente?.razon_social || "Cliente",
     descuento_habitual: Number(cliente?.descuento_habitual ?? 0),
@@ -104,7 +108,7 @@ export default async function PaginaNuevoDocumento({
     campana_id: doc.campana_id,
   };
 
-  // Paso 1 de nuevo: cambiar el cliente del borrador.
+  // Paso 1 de nuevo: cambiar el cliente del borrador o presupuesto abierto.
   if (paso === "cliente") {
     const [clientes, formasPago, todasCuentas] = await Promise.all([
       cargarClientes(),
@@ -123,8 +127,11 @@ export default async function PaginaNuevoDocumento({
           cliente_id: doc.cliente_id,
           forma_pago_id: doc.forma_pago_id,
           cuenta_cobro_id: doc.cuenta_cobro_id,
-          // Una factura convertida o una versión de presupuesto conserva su tipo.
-          tipoFijo: doc.documento_origen_id != null || !["presupuesto", "albaran", "factura"].includes(doc.tipo),
+          // Un presupuesto ya emitido, una factura convertida o una versión conservan su tipo.
+          tipoFijo:
+            doc.estado !== "borrador" ||
+            doc.documento_origen_id != null ||
+            !["presupuesto", "albaran", "factura"].includes(doc.tipo),
         }}
       />
     );
@@ -186,7 +193,9 @@ export default async function PaginaNuevoDocumento({
   ] = await Promise.all([
     supabase
       .from("lineas_documento")
-      .select("id, descripcion, artista, piezas, cantidad, unidad, precio_unitario, recargo_acabados, descuento_pct, importe, coste_unitario")
+      .select(
+        "id, descripcion, artista, alcance, piezas, cantidad, unidad, precio_unitario, precio_fabricacion, precio_instalacion, recargo_acabados, descuento_pct, importe, coste_unitario, coste_fabricacion, coste_instalacion",
+      )
       .eq("documento_id", documentoId)
       .order("orden"),
     supabase
@@ -282,14 +291,19 @@ export default async function PaginaNuevoDocumento({
         id: l.id,
         descripcion: l.descripcion,
         artista: l.artista,
+        alcance: l.alcance,
         piezas: Number(l.piezas),
         cantidad: Number(l.cantidad),
         unidad: l.unidad,
         precio_unitario: Number(l.precio_unitario),
+        precio_fabricacion: l.precio_fabricacion == null ? null : Number(l.precio_fabricacion),
+        precio_instalacion: l.precio_instalacion == null ? null : Number(l.precio_instalacion),
         recargo_acabados: Number(l.recargo_acabados),
         descuento_pct: Number(l.descuento_pct),
         importe: Number(l.importe),
         coste_unitario: l.coste_unitario == null ? null : Number(l.coste_unitario),
+        coste_fabricacion: l.coste_fabricacion == null ? null : Number(l.coste_fabricacion),
+        coste_instalacion: l.coste_instalacion == null ? null : Number(l.coste_instalacion),
       }))}
       catalogo={catalogo}
       categorias={categorias ?? []}

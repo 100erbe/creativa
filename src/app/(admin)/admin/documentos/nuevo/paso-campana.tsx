@@ -67,15 +67,31 @@ export function PasoCampana({
   const router = useRouter();
   const campana = campanas.find((c) => c.id === documento.campana_id) ?? null;
   const etiquetaTipo = ETIQUETA_TIPO[documento.tipo] ?? "Documento";
+  const esEmitido = documento.estado !== "borrador";
 
   return (
     <div className="flex flex-col gap-esp5">
       <div className="flex flex-wrap items-center gap-esp3">
         <div className="flex-1">
-          <p className="text-xs text-texto-terciario">Documentos / Nuevo</p>
-          <h1 className="text-2xl font-bold text-texto-primario md:text-titulo-pagina">{etiquetaTipo} en borrador</h1>
+          <p className="text-xs text-texto-terciario">
+            {esEmitido ? `Documentos / ${documento.numero_completo ?? etiquetaTipo}` : "Documentos / Nuevo"}
+          </p>
+          <h1 className="text-2xl font-bold text-texto-primario md:text-titulo-pagina">
+            {esEmitido
+              ? `Editando ${etiquetaTipo.toLowerCase()} ${documento.numero_completo ?? ""}`.trim()
+              : `${etiquetaTipo} en borrador`}
+          </h1>
         </div>
-        <BotonSalirBorrador documentoId={documento.id} />
+        {esEmitido ? (
+          <Link
+            href={`/admin/documentos/${documento.id}`}
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-borde-campo bg-fondo-superficie px-esp4 text-sm font-medium text-texto-primario hover:bg-fondo-sutil"
+          >
+            Volver al {etiquetaTipo.toLowerCase()}
+          </Link>
+        ) : (
+          <BotonSalirBorrador documentoId={documento.id} />
+        )}
       </div>
 
       <PasosDocumento actual={3} documentoId={documento.id} />

@@ -30,6 +30,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/documentos/[id]/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
     "/api/clientes/[id]/reclamacion/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
+    "/r/[token]/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
   },
   async headers() {
     return [

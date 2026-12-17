@@ -14,8 +14,9 @@ import { componerDireccion } from "@/lib/direccion";
 import { ETIQUETA_ESTADO_CAMPANA } from "@/lib/etiquetas";
 import { BotonActivo, BotonEliminarCliente, Contactos } from "./controles";
 import { cargarEstadoCuenta, mensajeReclamacion, nombreArchivoEstadoCuenta, nombreArchivoFactura } from "@/lib/estado-cuenta-datos";
+import { mensajeReclamacionWhatsapp } from "@/lib/whatsapp";
 import { cuentaConectada } from "@/lib/gmail";
-import { ReclamarImpagadas } from "./reclamar-impagadas";
+import { ReclamarImpagadas, type TelefonoContacto } from "./reclamar-impagadas";
 import { ProductosVendidos, type ProductoVendidoItem } from "./productos-vendidos";
 import { DocumentosRecientes } from "./documentos-recientes";
 import { DetailLayout } from "@/components/shared/detail-layout";
@@ -108,7 +109,7 @@ export default async function PaginaCliente({
     cuentaConectada(),
     supabase
       .from("reclamaciones")
-      .select("id, creada_en, documentos, total_insoluto, destinatarios, remitente")
+      .select("id, creada_en, documentos, total_insoluto, destinatarios, remitente, canal")
       .eq("cliente_id", clienteId)
       .order("creada_en", { ascending: false })
       .limit(5),
@@ -168,6 +169,38 @@ export default async function PaginaCliente({
   );
   const insolutas = estadoCuenta?.estado.insolutas ?? [];
   const textoReclamacion = estadoCuenta ? mensajeReclamacion(estadoCuenta) : null;
+  const telefonosReclamacion: TelefonoContacto[] = [];
+  const vistosTel = new Set<string>();
+  const anadirTel = (etiqueta: string, raw: string | null | undefined) => {
+    const limpio = raw?.trim();
+    if (!limpio) return;
+    const clave = limpio.replace(/\s+/g, "");
+    if (vistosTel.has(clave)) return;
+    vistosTel.add(clave);
+    telefonosReclamacion.push({ etiqueta, numero: limpio });
+  };
+  for (const c of contactos ?? []) {
+    if (c.recibe_facturas) anadirTel(c.nombre, c.telefono);
+  }
+  anadirTel("Empresa", cliente.telefono);
+  for (const c of contactos ?? []) {
+    if (!c.recibe_facturas) anadirTel(c.nombre, c.telefono);
+  }
+  const textoWhatsapp = estadoCuenta
+    ? mensajeReclamacionWhatsapp({
+        razonSocial: cliente.razon_social,
+        empresa: estadoCuenta.empresa.nombreComercial || estadoCuenta.empresa.razonSocial || "Creativa",
+        insolutas: insolutas.map((l) => ({
+          numero: l.numero,
+          fecha: l.fecha,
+          saldo: l.saldo,
+          vencimiento: l.vencimiento,
+        })),
+        abonosPendientes: estadoCuenta.estado.abonosPendientes,
+        totalAReclamar: estadoCuenta.estado.totalAReclamar,
+        cuenta: estadoCuenta.cuenta,
+      })
+    : "";
 
   // Facturado: sin documentos anulados. Pendiente: mismas reglas que Cobros y el listado de clientes
   // (sin anulados y con los abonos descontados de su factura).
@@ -260,8 +293,10 @@ export default async function PaginaCliente({
                 totalAReclamar={estadoCuenta.estado.totalAReclamar}
                 archivoEstado={nombreArchivoEstadoCuenta(cliente.razon_social, estadoCuenta.estado.fecha)}
                 destinatarios={estadoCuenta.destinatarios}
+                telefonos={telefonosReclamacion}
                 asunto={textoReclamacion.asunto}
                 cuerpo={textoReclamacion.cuerpo}
+                mensajeWhatsapp={textoWhatsapp}
                 gmail={gmail?.email ?? null}
               />
             )}
@@ -480,7 +515,12 @@ export default async function PaginaCliente({
                 {(reclamaciones ?? []).map((r) => (
                   <li key={r.id} className="flex flex-col gap-0.5 py-esp2 text-sm">
                     <div className="flex items-center justify-between gap-esp2">
-                      <span className="font-medium text-texto-primario">{fechaMedia(r.creada_en)}</span>
+                      <span className="flex items-center gap-1.5 font-medium text-texto-primario">
+                        {fechaMedia(r.creada_en)}
+                        <Insignia tono={r.canal === "whatsapp" ? "exito" : "neutro"}>
+                          {r.canal === "whatsapp" ? "WhatsApp" : "Email"}
+                        </Insignia>
+                      </span>
                       <span className="tabular-nums font-medium text-texto-critico">{euros(Number(r.total_insoluto))}</span>
                     </div>
                     <p className="text-xs text-texto-terciario">
@@ -490,7 +530,7 @@ export default async function PaginaCliente({
                 ))}
               </ul>
               <p className="text-xs text-texto-terciario">
-                Borradores creados en Gmail ({(reclamaciones ?? [])[0]?.remitente}) desde la app.
+                Avisos preparados desde la app (borradores en Gmail y enlaces seguros por WhatsApp).
               </p>
             </Tarjeta>
           )}

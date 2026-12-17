@@ -8,6 +8,9 @@ export type Alcance = "fabricacion" | "instalacion" | "fabricacion_instalacion";
 export type Cabecera = {
   id: number;
   tipo: string;
+  estado: string;
+  numero_completo: string | null;
+  desglosar_fab_inst: boolean;
   cliente_id: number;
   cliente: string;
   descuento_habitual: number;
@@ -38,15 +41,20 @@ export type Linea = {
   id: number;
   descripcion: string;
   artista: string | null;
+  alcance: string;
   piezas: number;
   cantidad: number;
   unidad: string;
   precio_unitario: number;
+  precio_fabricacion: number | null;
+  precio_instalacion: number | null;
   recargo_acabados: number;
   descuento_pct: number;
   importe: number;
   /** Coste interno € por unidad (null = sin coste). Nunca visible para el cliente. */
   coste_unitario: number | null;
+  coste_fabricacion: number | null;
+  coste_instalacion: number | null;
 };
 
 export type FormatoCatalogo = {

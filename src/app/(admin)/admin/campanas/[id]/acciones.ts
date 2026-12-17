@@ -140,6 +140,81 @@ export const crearEnlaceCliente = accion(async (campanaId: number) => {
   refrescar(campanaId);
 });
 
+/** Vincula una factura, presupuesto o albarán ya existente del mismo cliente a esta campaña. */
+export const vincularDocumentoACampana = accion(async (campanaId: number, documentoId: number) => {
+  await exigirAdmin();
+  if (!Number.isInteger(documentoId) || documentoId <= 0) throw new Error("Documento no válido.");
+  const supabase = await createClient();
+
+  const [{ data: campana }, { data: doc }] = await Promise.all([
+    supabase.from("campanas").select("id, cliente_id, documento_id").eq("id", campanaId).maybeSingle(),
+    supabase
+      .from("documentos")
+      .select("id, cliente_id, tipo, estado, campana_id")
+      .eq("id", documentoId)
+      .maybeSingle(),
+  ]);
+  if (!campana) throw new Error("No se ha encontrado la campaña.");
+  if (!doc) throw new Error("No se ha encontrado el documento.");
+  if (doc.cliente_id !== campana.cliente_id) {
+    throw new Error("El documento pertenece a otro cliente.");
+  }
+  if (doc.estado === "anulado" || doc.tipo === "rectificativa" || doc.tipo === "recibo") {
+    throw new Error("Este documento no se puede vincular a una campaña.");
+  }
+
+  const anteriorCampanaId = doc.campana_id;
+  const { error } = await supabase
+    .from("documentos")
+    .update({ campana_id: campanaId })
+    .eq("id", documentoId);
+  if (error) throw new Error(error.message);
+
+  if (campana.documento_id == null) {
+    await supabase.from("campanas").update({ documento_id: documentoId }).eq("id", campanaId);
+  }
+  if (anteriorCampanaId && anteriorCampanaId !== campanaId) {
+    revalidatePath(`/admin/campanas/${anteriorCampanaId}`);
+  }
+
+  refrescar(campanaId);
+  revalidatePath(`/admin/documentos/${documentoId}`);
+  revalidatePath("/admin/documentos");
+});
+
+/** Desvincula un documento de esta campaña sin borrar ninguno de los dos. */
+export const desvincularDocumentoDeCampana = accion(async (campanaId: number, documentoId: number) => {
+  await exigirAdmin();
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("documentos")
+    .update({ campana_id: null })
+    .eq("id", documentoId)
+    .eq("campana_id", campanaId);
+  if (error) throw new Error(error.message);
+
+  const { data: campana } = await supabase
+    .from("campanas")
+    .select("documento_id")
+    .eq("id", campanaId)
+    .maybeSingle();
+  if (campana?.documento_id === documentoId) {
+    const { data: otro } = await supabase
+      .from("documentos")
+      .select("id")
+      .eq("campana_id", campanaId)
+      .order("id")
+      .limit(1)
+      .maybeSingle();
+    await supabase.from("campanas").update({ documento_id: otro?.id ?? null }).eq("id", campanaId);
+  }
+
+  refrescar(campanaId);
+  revalidatePath(`/admin/documentos/${documentoId}`);
+  revalidatePath("/admin/documentos");
+});
+
 // ---------------------------------------------------------------------
 //  Campaña: datos, puntos, incidencias y enlace del cliente
 // ---------------------------------------------------------------------

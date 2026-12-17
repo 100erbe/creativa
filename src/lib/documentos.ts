@@ -80,6 +80,17 @@ export function textoFormaPago(plantilla: string, plazoDias: number | null, venc
   return plantilla.replace("{plazo}", plazoDias ? `a ${plazoDias} días fecha factura` : `antes del ${d}/${m}/${a}`);
 }
 
+const ESTADOS_PRESUPUESTO_EDITABLES = ["emitido", "enviado", "aceptado", "rechazado", "caducado"];
+
+/**
+ * Un documento es editable si está en borrador o si es un presupuesto emitido
+ * todavía abierto (no facturado, sustituido ni anulado).
+ */
+export function esDocumentoEditable(tipo: string, estado: string): boolean {
+  if (estado === "borrador") return true;
+  return tipo === "presupuesto" && ESTADOS_PRESUPUESTO_EDITABLES.includes(estado);
+}
+
 /** Las facturas exigen una forma de pago antes de crearse/emitirse. */
 export function requiereFormaPago(tipo: string): boolean {
   return tipo === "factura";

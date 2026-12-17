@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Boton, clasesBoton } from "@/components/ui/boton";
 import { Icono } from "@/components/ui/iconos";
 import { MOTIVOS_RECTIFICACION, textoMotivoRectificacion } from "@/lib/documentos";
-import { emitirDocumento, convertirDocumento, duplicarDocumento, nuevaVersionPresupuesto, eliminarBorrador, cambiarEstadoPresupuesto, anularDocumento } from "./acciones";
+import { emitirDocumento, convertirDocumento, duplicarDocumento, eliminarBorrador, cambiarEstadoPresupuesto, anularDocumento } from "./acciones";
 import { eliminarOptimista } from "@/lib/eliminacion-optimista";
 import { desenvolver } from "@/lib/accion";
 import { confirmar } from "@/components/ui/dialogos";
@@ -309,21 +309,14 @@ export function AccionesDocumento({
 
       {!facturaEnBorradorId && !versionEnBorradorId && presupuestoVivo && (
         <div className="flex flex-col gap-1">
-          <Boton
-            variante="secundario"
-            disabled={pendiente}
-            onClick={() =>
-              ejecutar(async () => {
-                const nuevo = await desenvolver(nuevaVersionPresupuesto(documentoId));
-                router.push(`/admin/documentos/nuevo?documento=${nuevo}`);
-              })
-            }
+          <Link
+            href={`/admin/documentos/nuevo?documento=${documentoId}`}
+            className={clasesBoton("secundario", "m")}
           >
-            <Icono nombre="copiar" size={16} />
-            Nueva versión (modificar)
-          </Boton>
+            Editar presupuesto
+          </Link>
           <p className="text-xs text-texto-terciario">
-            Crea una copia editable enlazada a este presupuesto. Al emitirla, este quedará como «Sustituido».
+            Modifica líneas, precios o condiciones directamente conservando el número actual.
           </p>
         </div>
       )}

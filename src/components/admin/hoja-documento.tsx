@@ -20,6 +20,7 @@ import {
   formatoImporte,
   precioUnitarioImpreso,
 } from "@/lib/documento-impresion";
+import { expandirLineasDesglose } from "@/lib/desglose-fab-inst";
 
 const UNIDAD: Record<string, string> = {
   ud: "ud",
@@ -42,6 +43,8 @@ export type LineaHoja = {
   ancho_cm: number | string | null;
   alto_cm: number | string | null;
   precio_unitario: number | string;
+  precio_fabricacion?: number | string | null;
+  precio_instalacion?: number | string | null;
   recargo_acabados: number | string | null;
   descuento_pct: number | string;
   iva_pct: number | string;
@@ -56,6 +59,8 @@ export type DatosHoja = {
   fechaOperacion: string | null;
   fechaVencimiento: string | null;
   validoHasta: string | null;
+  /** Muestra las líneas «Fabricación + Instalación» como dos filas separadas. */
+  desglosarFabInst?: boolean;
   empresa: {
     nombreComercial: string | null;
     razonSocial: string | null;
@@ -134,9 +139,10 @@ export function HojaDocumento({ d }: { d: DatosHoja }) {
     (d.tipo === "factura" || esPresupuesto || esRecibo) && Boolean(d.pago.texto || mostrarCuenta);
   const sinIva = d.regimenIva === "exento" || d.regimenIva === "intracomunitario";
 
+  const lineasVisibles = expandirLineasDesglose(d.lineas, Boolean(d.desglosarFabInst));
   const desglose = desgloseIva(d.lineas, d.totales.descuentoPct, sinIva);
   const variosTipos = desglose.length > 1;
-  const hayAlcance = d.lineas.some((l) => l.alcance);
+  const hayAlcance = lineasVisibles.some((l) => l.alcance);
   const hayDescuentoLinea = d.lineas.some((l) => Number(l.descuento_pct) > 0);
   const hayDescuentoGlobal = d.totales.descuentoImporte !== 0;
   const mismaOperacion = !d.fechaOperacion || d.fechaOperacion === d.fecha;
@@ -264,7 +270,7 @@ export function HojaDocumento({ d }: { d: DatosHoja }) {
             </tr>
           </thead>
           <tbody>
-            {d.lineas.map((l) => {
+            {lineasVisibles.map((l) => {
               const conMedidas = (l.unidad === "m2" || l.unidad === "ml") && l.ancho_cm != null;
               // El descuento de la línea se imprime como una fila propia en negativo: la línea va por su
               // importe bruto (cantidad × precio) y bruto + descuento = importe guardado, al céntimo.
@@ -273,7 +279,7 @@ export function HojaDocumento({ d }: { d: DatosHoja }) {
               const descuento = Math.round((Number(l.importe) - bruto) * 100) / 100;
               const conDescuento = pct > 0 && descuento !== 0;
               return (
-                <Fragment key={l.id}>
+                <Fragment key={l.claveVisual}>
                 <tr className={`${conDescuento ? "" : "border-b border-documento-linea "}align-top [break-inside:avoid]`}>
                   <td className="px-[2.5mm] py-[2mm]">
                     <p>{l.descripcion}</p>

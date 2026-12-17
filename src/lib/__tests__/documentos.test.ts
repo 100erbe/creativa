@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   admiteCuentaCobro,
   cuentaCobroPorDefecto,
+  esDocumentoEditable,
   etiquetaCuentaCobro,
   faltaFormaPagoDocumento,
   formatearIban,
@@ -127,5 +128,25 @@ describe("cuenta bancaria de cobro", () => {
         cuentas: [],
       }),
     ).toEqual({ id: null, banco: null, iban: null });
+  });
+});
+
+describe("edición in-place de documentos", () => {
+  it("permite editar cualquier borrador y presupuestos abiertos, bloquea cerrados y facturas emitidas", () => {
+    expect(esDocumentoEditable("factura", "borrador")).toBe(true);
+    expect(esDocumentoEditable("presupuesto", "borrador")).toBe(true);
+    expect(esDocumentoEditable("presupuesto", "emitido")).toBe(true);
+    expect(esDocumentoEditable("presupuesto", "enviado")).toBe(true);
+    expect(esDocumentoEditable("presupuesto", "aceptado")).toBe(true);
+    expect(esDocumentoEditable("presupuesto", "rechazado")).toBe(true);
+    expect(esDocumentoEditable("presupuesto", "caducado")).toBe(true);
+
+    expect(esDocumentoEditable("presupuesto", "facturado")).toBe(false);
+    expect(esDocumentoEditable("presupuesto", "anulado")).toBe(false);
+    expect(esDocumentoEditable("presupuesto", "sustituido")).toBe(false);
+    expect(esDocumentoEditable("factura", "emitida")).toBe(false);
+    expect(esDocumentoEditable("factura", "cobrada")).toBe(false);
+    expect(esDocumentoEditable("albaran", "emitido")).toBe(false);
+    expect(esDocumentoEditable("rectificativa", "emitida")).toBe(false);
   });
 });
