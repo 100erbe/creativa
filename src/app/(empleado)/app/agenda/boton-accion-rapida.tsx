@@ -118,6 +118,7 @@ export function BotonAccionRapida({ puntosActivos }: { puntosActivos: PuntoActiv
             titulo: "Nueva incidencia",
             descripcion: hayPuntos ? "Avisar de un problema en un punto" : "No tienes puntos activos",
             icono: "alerta",
+            tono: "peligro",
             alElegir: () => setIncidenciaAbierta(true),
             deshabilitada: !hayPuntos,
           },

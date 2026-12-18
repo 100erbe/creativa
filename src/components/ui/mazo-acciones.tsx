@@ -17,6 +17,8 @@ export type AccionMazo = {
   /** Alternativa a `href` (p. ej. abrir la cámara). Se llama tras cerrar el mazo. */
   alElegir?: () => void;
   deshabilitada?: boolean;
+  /** «peligro»: icono en rojo (p. ej. incidencias). Por defecto, color de marca. */
+  tono?: "marca" | "peligro";
 };
 
 // Medidas de cada carta abierta y del abanico.
@@ -137,7 +139,11 @@ export function MazoAcciones({
               <span
                 className={cn(
                   "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]",
-                  a.deshabilitada ? "bg-fondo-sutil text-icono-secundario" : "bg-fondo-marca-sutil text-icono-marca",
+                  a.deshabilitada
+                    ? "bg-fondo-sutil text-icono-secundario"
+                    : a.tono === "peligro"
+                      ? "bg-fondo-peligro-sutil text-texto-peligro"
+                      : "bg-fondo-marca-sutil text-icono-marca",
                 )}
               >
                 <Icono nombre={a.icono} size={20} />
