@@ -226,15 +226,8 @@ export function CabeceraEmpleado({
               </button>
             </div>
 
-            <Link
-              href="/app/gastos/nuevo"
-              className="flex min-h-11 items-center gap-esp3 rounded-lg bg-fondo-marca px-esp3 py-esp3 text-sm font-medium text-texto-sobre-marca transition-colors duration-rapida ease-suave hover:bg-fondo-marca-hover active:scale-press"
-            >
-              <Icono nombre="camara" size={20} />
-              Añadir gasto menor
-            </Link>
-
-            <nav aria-label="Menú completo" className="flex flex-col gap-esp1 pt-esp2">
+            {/* Crear (gasto, foto, incidencia) va en el botón «Nuevo» de Inicio y Agenda: aquí solo navegación. */}
+            <nav aria-label="Menú completo" className="flex flex-col gap-esp1">
               {ENLACES_CAJON.map((enlace) => {
                 const activo =
                   pathname.startsWith(enlace.href) ||
