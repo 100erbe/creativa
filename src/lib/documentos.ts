@@ -242,17 +242,71 @@ export const ETIQUETA_CAUSA_RECTIFICACION: Record<CausaRectificacion, string> = 
 };
 
 /**
- * Motivos habituales de una rectificativa y la causa AEAT que les corresponde.
+ * Cómo se precompila el borrador de una rectificativa (columna modo_rectificacion):
+ * · total: todas las líneas de la factura en negativo, la factura queda a cero.
+ * · diferencias: las mismas líneas en negativo, para dejar solo lo que cambia.
+ * · datos: las mismas líneas con precio 0 (importe 0), solo se corrigen datos no económicos.
+ */
+export type ModoRectificacion = "total" | "diferencias" | "datos";
+
+export const MODOS_RECTIFICACION: { clave: ModoRectificacion; texto: string; ayuda: string }[] = [
+  {
+    clave: "total",
+    texto: "Abono total",
+    ayuda: "Copia todas las líneas de la factura en negativo: la factura queda a cero.",
+  },
+  {
+    clave: "diferencias",
+    texto: "Solo la diferencia",
+    ayuda:
+      "Copia las líneas en negativo para que dejes solo la diferencia: borra las que no cambian y ajusta cantidad o precio en las demás.",
+  },
+  {
+    clave: "datos",
+    texto: "Solo datos, sin importe",
+    ayuda:
+      "Copia las líneas con precio 0 (importe 0). Corrige antes la ficha del cliente: sus datos se toman al emitir.",
+  },
+];
+
+export function esModoRectificacion(v: unknown): v is ModoRectificacion {
+  return v === "total" || v === "diferencias" || v === "datos";
+}
+
+/**
+ * Motivos habituales de una rectificativa, la causa AEAT que les corresponde y cómo se precompila.
  * El texto se guarda como motivo (más el detalle, si se escribe) y sale en el PDF.
  */
-export const MOTIVOS_RECTIFICACION: { clave: string; texto: string; causa: CausaRectificacion; detalleObligatorio?: boolean }[] = [
-  { clave: "devolucion", texto: "Devolución o servicio no prestado", causa: "R1" },
-  { clave: "descuento", texto: "Descuento o bonificación posterior a la factura", causa: "R1" },
-  { clave: "anulacion", texto: "Anulación de la operación", causa: "R1" },
-  { clave: "error_importe", texto: "Error en precios, cantidades o tipo de IVA", causa: "R4" },
-  { clave: "error_datos", texto: "Error en los datos de la factura", causa: "R4", detalleObligatorio: true },
-  { clave: "otro", texto: "Otro motivo", causa: "R4", detalleObligatorio: true },
+export const MOTIVOS_RECTIFICACION: {
+  clave: string;
+  texto: string;
+  causa: CausaRectificacion;
+  modo: ModoRectificacion;
+  detalleObligatorio?: boolean;
+}[] = [
+  { clave: "devolucion", texto: "Devolución o servicio no prestado", causa: "R1", modo: "total" },
+  { clave: "descuento", texto: "Descuento o bonificación posterior a la factura", causa: "R1", modo: "diferencias" },
+  { clave: "anulacion", texto: "Anulación de la operación", causa: "R1", modo: "total" },
+  { clave: "error_importe", texto: "Error en precios, cantidades o tipo de IVA", causa: "R4", modo: "diferencias" },
+  { clave: "error_datos", texto: "Error en los datos de la factura", causa: "R4", modo: "datos", detalleObligatorio: true },
+  { clave: "otro", texto: "Otro motivo", causa: "R4", modo: "diferencias", detalleObligatorio: true },
 ];
+
+/**
+ * Aviso del borrador de una rectificativa frente a lo que queda por rectificar de la factura.
+ * Importes con su signo: total del borrador (negativo si abona) y lo que queda (positivo).
+ * Las rectificativas sin modo (anteriores a 18/12/2026) se tratan como abono total.
+ */
+export function avisoBorradorRectificativa(
+  modo: ModoRectificacion | null,
+  totalBorrador: number,
+  restante: number,
+): "no_es_total" | "sigue_siendo_total" | "tiene_importe" | null {
+  const abonaTodo = Math.abs(-totalBorrador - restante) <= 0.01;
+  if (modo === "datos") return Math.abs(totalBorrador) > 0.005 ? "tiene_importe" : null;
+  if (modo === "diferencias") return restante > 0.005 && abonaTodo ? "sigue_siendo_total" : null;
+  return abonaTodo ? null : "no_es_total";
+}
 
 /** "Devolución…" + detalle → texto del motivo. "Otro motivo" solo deja el detalle. */
 export function textoMotivoRectificacion(clave: string, detalle: string): string {

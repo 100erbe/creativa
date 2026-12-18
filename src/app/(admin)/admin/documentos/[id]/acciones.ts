@@ -7,10 +7,12 @@ import {
   ETIQUETA_CAUSA_RECTIFICACION,
   METODOS_COBRO,
   esDocumentoEditable,
+  esModoRectificacion,
   sumarDias,
   textoFormaPago,
   type CausaRectificacion,
   type MetodoCobro,
+  type ModoRectificacion,
 } from "@/lib/documentos";
 import { accion } from "@/lib/accion";
 
@@ -41,17 +43,22 @@ export const emitirDocumento = accion(async (documentoId: number, fecha?: string
   return data as string; // número completo asignado
 });
 
-/** Presupuesto/albarán → factura, o factura → rectificativa. Devuelve el id nuevo. */
+/**
+ * Presupuesto/albarán → factura, o factura → rectificativa. Devuelve el id nuevo.
+ * En una rectificativa el modo decide cómo se precompilan las líneas (ver MODOS_RECTIFICACION).
+ */
 export const convertirDocumento = accion(async (
   documentoId: number,
   tipo: "factura" | "rectificativa",
   motivo?: string,
   causa?: CausaRectificacion,
+  modo?: ModoRectificacion,
 ) => {
   await exigirAdmin();
   if (tipo === "rectificativa") {
     if (!motivo?.trim()) throw new Error("Indica el motivo de la rectificación.");
     if (!causa || !(causa in ETIQUETA_CAUSA_RECTIFICACION)) throw new Error("Causa de rectificación no válida.");
+    if (!esModoRectificacion(modo)) throw new Error("Elige cómo se rectifica la factura.");
   }
   const supabase = await createClient();
 
@@ -60,6 +67,7 @@ export const convertirDocumento = accion(async (
     p_tipo: tipo,
     p_motivo: motivo?.trim() || undefined,
     p_causa: tipo === "rectificativa" ? causa : undefined,
+    p_modo: tipo === "rectificativa" ? modo : undefined,
   });
   if (error) throw new Error(error.message);
 
