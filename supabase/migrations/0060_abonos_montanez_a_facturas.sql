@@ -17,7 +17,11 @@
 --   vía infonif/iberinform), que faltaba en los tres documentos.
 -- · No se conoce el número ni el título del documento original: se usa
 --   la numeración FR y el número anterior queda en notas_internas.
--- · IVA de AB-003: 720 € sobre 3.600 € (20 %). Ver decisión en el PR.
+-- · IVA de AB-003: el Excel ponía 720 € sobre 3.600 € (20 %, tipo
+--   inexistente). Se mantiene el importe cobrado (4.320 €) con el IVA al
+--   21 % incluido: base 3.570,25 € + IVA 749,75 €. La diferencia de
+--   +29,75 € de IVA frente al 303 del 1T la regulariza el gestor.
+-- Copia de los valores anteriores: backup/abonos_montanez_antes_2026-12-18.csv
 -- =====================================================================
 
 begin;
@@ -52,8 +56,26 @@ update public.documentos d
    and d.numero_completo = m.antes      -- seguridad: solo si siguen siendo esos abonos
    and d.tipo = 'rectificativa';
 
+-- FR-003/26: 4.320 € con IVA al 21 % incluido.
+alter table public.lineas_documento disable trigger trg_proteger_lineas;
+
+update public.lineas_documento
+   set precio_unitario = 3570.25
+ where id = 614 and documento_id = 349 and precio_unitario = 3600;
+
+alter table public.lineas_documento enable trigger trg_proteger_lineas;
+
+update public.documentos
+   set notas_internas = notas_internas || E'\n'
+         || 'IVA corregido: el Excel ponía 3.600 + 720 (20 %). Se deja el cobrado, 4.320 €, con IVA 21 % incluido.'
+ where id = 349;
+
 do $$
 begin
+  if (select (base_imponible, cuota_iva, total) from public.documentos where id = 349)
+     is distinct from (3570.25::numeric, 749.75::numeric, 4320.00::numeric) then
+    raise exception 'FR-003/26 no cuadra: se esperaba 3.570,25 + 749,75 = 4.320';
+  end if;
   if (select count(*) from public.documentos d join public.series s on s.id = d.serie_id
        where s.codigo = 'FR') <> 3 then
     raise exception 'Se esperaban 3 documentos en la serie FR';
