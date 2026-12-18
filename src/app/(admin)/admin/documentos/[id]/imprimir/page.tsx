@@ -104,7 +104,7 @@ export default async function PaginaImprimirDocumento({
       ? (
           await supabase
             .from("formas_pago")
-            .select("texto_factura, dias_vencimiento")
+            .select("texto_factura, dias_vencimiento, vencimiento_dia_mes")
             .eq("id", doc.forma_pago_id)
             .maybeSingle()
         ).data
@@ -112,6 +112,7 @@ export default async function PaginaImprimirDocumento({
     const defecto = resolverVencimientoDefecto({
       cliente: reglaVencimiento(cliente?.dias_vencimiento, cliente?.vencimiento_dia_mes),
       diasFormaPago: forma?.dias_vencimiento ?? null,
+      diaMesFormaPago: forma?.vencimiento_dia_mes ?? null,
       general: reglaVencimiento(empresa?.vencimiento_defecto_dias ?? 30, empresa?.vencimiento_defecto_dia_mes) ?? {
         dias: 30,
       },

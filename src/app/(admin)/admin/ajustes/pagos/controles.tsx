@@ -16,7 +16,14 @@ const etiqueta = "flex flex-col gap-1 text-xs font-medium text-texto-secundario"
 //  Formas de pago
 // ---------------------------------------------------------------------
 
-type Forma = { id: number; nombre: string; dias_vencimiento: number; texto_factura: string | null; por_defecto: boolean };
+type Forma = {
+  id: number;
+  nombre: string;
+  dias_vencimiento: number;
+  vencimiento_dia_mes: number | null;
+  texto_factura: string | null;
+  por_defecto: boolean;
+};
 
 export function FormasPago({ formas: formasServidor }: { formas: Forma[] }) {
   const formas = useSinOcultos(formasServidor, (f) => `forma-pago:${f.id}`);
@@ -35,7 +42,9 @@ export function FormasPago({ formas: formasServidor }: { formas: Forma[] }) {
                   {f.por_defecto && <span className="ml-esp2 text-xs font-normal text-texto-exito">por defecto</span>}
                 </p>
                 <p className="text-xs text-texto-terciario">
-                  Vence a {f.dias_vencimiento} día{f.dias_vencimiento === 1 ? "" : "s"}
+                  {f.vencimiento_dia_mes != null
+                    ? `Vence el día ${f.vencimiento_dia_mes} del mes siguiente`
+                    : `Vence a ${f.dias_vencimiento} día${f.dias_vencimiento === 1 ? "" : "s"}`}
                   {f.texto_factura ? ` · «${f.texto_factura}»` : ""}
                 </p>
               </div>
@@ -65,6 +74,7 @@ function FormularioForma({ forma, onCerrar }: { forma?: Forma; onCerrar: () => v
   const [dias, setDias] = useState(String(forma?.dias_vencimiento ?? 0));
   const [texto, setTexto] = useState(forma?.texto_factura ?? "");
   const [porDefecto, setPorDefecto] = useState(forma?.por_defecto ?? false);
+  const [diaMes, setDiaMes] = useState(forma?.vencimiento_dia_mes != null ? String(forma.vencimiento_dia_mes) : "");
 
   return (
     <form
@@ -75,6 +85,7 @@ function FormularioForma({ forma, onCerrar }: { forma?: Forma; onCerrar: () => v
           await desenvolver(guardarFormaPago(forma?.id ?? null, {
               nombre,
               diasVencimiento: Number(dias),
+              diaMes: diaMes.trim() === "" ? null : Number(diaMes),
               textoFactura: texto,
               porDefecto,
             }));
@@ -82,7 +93,7 @@ function FormularioForma({ forma, onCerrar }: { forma?: Forma; onCerrar: () => v
         });
       }}
     >
-      <div className="grid grid-cols-[1fr_100px] gap-esp3">
+      <div className="grid grid-cols-[1fr_100px_100px] gap-esp3">
         <label className={etiqueta}>
           Nombre *
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} required className={CAMPO} />
@@ -92,6 +103,19 @@ function FormularioForma({ forma, onCerrar }: { forma?: Forma; onCerrar: () => v
           <input value={dias} onChange={(e) => setDias(e.target.value)} inputMode="numeric" className={CAMPO} />
           <span className="text-xs font-normal text-texto-terciario">
             Al cambiarlos se recalcula el vencimiento de las facturas emitidas con esta forma de pago (salvo plazo o fecha propios).
+          </span>
+        </label>
+        <label className={etiqueta}>
+          Día del mes siguiente
+          <input
+            value={diaMes}
+            onChange={(e) => setDiaMes(e.target.value)}
+            inputMode="numeric"
+            placeholder="—"
+            className={CAMPO}
+          />
+          <span className="text-xs font-normal text-texto-terciario">
+            Ej. 30: vence el día 30 del mes siguiente. Si se pone, manda sobre los días.
           </span>
         </label>
       </div>

@@ -210,6 +210,7 @@ export function CondicionesDocumento({
     dias_vencimiento: number;
     plazos_dias: number[];
     texto_factura?: string | null;
+    vencimiento_dia_mes?: number | null;
   }[];
   /** Forma de la ficha del cliente (o la por defecto): se propone si una factura en borrador no tiene. */
   formaPagoSugerida?: number | null;
@@ -248,6 +249,7 @@ export function CondicionesDocumento({
   const defectoVencimiento = resolverVencimientoDefecto({
     cliente: vencimientoCliente,
     diasFormaPago: formaSeleccionada?.dias_vencimiento ?? null,
+    diaMesFormaPago: formaSeleccionada?.vencimiento_dia_mes ?? null,
     general: vencimientoGeneral,
   });
   const textoOrigenVencimiento =
