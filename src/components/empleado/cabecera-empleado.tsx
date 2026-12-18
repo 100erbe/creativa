@@ -164,6 +164,7 @@ export function CabeceraEmpleado({
                 <Icono
                   nombre={enlace.icono}
                   size={20}
+                  grueso={activo}
                   className={activo ? "text-icono-marca" : "text-icono-default"}
                 />
                 {conteo > 0 && (
@@ -193,7 +194,7 @@ export function CabeceraEmpleado({
               : "text-texto-secundario hover:bg-fondo-sutil hover:text-texto-primario",
           )}
         >
-          <Icono nombre="menu" size={20} className={abierto ? "text-icono-marca" : "text-icono-default"} />
+          <Icono nombre="menu" size={20} grueso={abierto} className={abierto ? "text-icono-marca" : "text-icono-default"} />
           <span className="max-w-full truncate">Menú</span>
         </button>
       </nav>

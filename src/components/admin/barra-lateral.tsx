@@ -344,7 +344,7 @@ export function BarraLateral({
                 )}
               >
                 <span className="relative">
-                  <Icono nombre={item.icono} size={20} className={activo ? "text-icono-marca" : "text-icono-default"} />
+                  <Icono nombre={item.icono} size={20} grueso={activo} className={activo ? "text-icono-marca" : "text-icono-default"} />
                   {conteo > 0 && (
                     <span
                       aria-label={`${conteo} vencidas 90+ días`}
@@ -370,7 +370,7 @@ export function BarraLateral({
                 : "text-texto-secundario hover:bg-fondo-sutil hover:text-texto-primario",
             )}
           >
-            <Icono nombre="menu" size={20} className={abierto ? "text-icono-marca" : "text-icono-default"} />
+            <Icono nombre="menu" size={20} grueso={abierto} className={abierto ? "text-icono-marca" : "text-icono-default"} />
             <span className="max-w-full truncate">Menú</span>
           </button>
         </nav>

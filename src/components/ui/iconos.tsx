@@ -90,12 +90,16 @@ export function Icono({
   nombre,
   className,
   size = 20,
+  grueso = false,
 }: {
   nombre: NombreIcono;
   className?: string;
   size?: number;
+  /** Trazo algo más grueso (p. ej. el icono activo de la barra de navegación). */
+  grueso?: boolean;
 }) {
   const deFigma = nombre in FIGMA;
+  const trazo = (deFigma ? 1.42 : 1.7) * (grueso ? 1.4 : 1);
   return (
     <svg
       width={size}
@@ -103,7 +107,7 @@ export function Icono({
       viewBox={deFigma ? "0 0 20 20" : "0 0 24 24"}
       fill="none"
       stroke="currentColor"
-      strokeWidth={deFigma ? 1.42 : 1.7}
+      strokeWidth={trazo}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={cn("shrink-0", className)}
