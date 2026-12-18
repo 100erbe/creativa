@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function PaginaPagos() {
   const supabase = await createClient();
   const resultados = await Promise.all([
-    supabase.from("formas_pago").select("id, nombre, dias_vencimiento, texto_factura, por_defecto").order("nombre"),
+    supabase.from("formas_pago").select("id, nombre, dias_vencimiento, vencimiento_dia_mes, texto_factura, por_defecto").order("nombre"),
     supabase.from("cuentas_bancarias").select("id, banco, iban, por_defecto, activa").order("banco"),
     supabase.from("series").select("id, codigo, tipo, nombre, prefijo, digitos, sufijo_anual, por_defecto, activa").order("tipo"),
   ]);

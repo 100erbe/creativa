@@ -159,7 +159,7 @@ export default async function PaginaDocumento({
       : Promise.resolve({ data: [] }),
     esEditable
       ? Promise.all([
-          supabase.from("formas_pago").select("id, nombre, dias_vencimiento, plazos_dias, por_defecto, texto_factura").order("nombre"),
+          supabase.from("formas_pago").select("id, nombre, dias_vencimiento, vencimiento_dia_mes, plazos_dias, por_defecto, texto_factura").order("nombre"),
           supabase.from("empresa").select("vencimiento_defecto_dias, vencimiento_defecto_dia_mes").eq("id", 1).maybeSingle(),
         ])
       : Promise.resolve([{ data: [] }, { data: null }] as const),

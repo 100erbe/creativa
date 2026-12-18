@@ -1246,6 +1246,7 @@ export type Database = {
           plazos_dias: number[]
           por_defecto: boolean
           texto_factura: string | null
+          vencimiento_dia_mes: number | null
         }
         ComputedFields: never
         Insert: {
@@ -1255,6 +1256,7 @@ export type Database = {
           plazos_dias?: number[]
           por_defecto?: boolean
           texto_factura?: string | null
+          vencimiento_dia_mes?: number | null
         }
         Update: {
           dias_vencimiento?: number
@@ -1263,6 +1265,7 @@ export type Database = {
           plazos_dias?: number[]
           por_defecto?: boolean
           texto_factura?: string | null
+          vencimiento_dia_mes?: number | null
         }
         Relationships: []
       }

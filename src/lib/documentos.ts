@@ -53,9 +53,12 @@ export function aplicarReglaVencimiento(fecha: string, regla: ReglaVencimiento):
 export function resolverVencimientoDefecto(args: {
   cliente: ReglaVencimiento | null | undefined;
   diasFormaPago: number | null | undefined;
+  /** «Día N del mes siguiente» de la forma de pago: si está puesto, manda sobre sus días. */
+  diaMesFormaPago?: number | null;
   general: ReglaVencimiento;
 }): { regla: ReglaVencimiento; origen: OrigenVencimiento } {
   if (args.cliente) return { regla: args.cliente, origen: "cliente" };
+  if (args.diaMesFormaPago != null) return { regla: { diaMes: args.diaMesFormaPago }, origen: "forma_pago" };
   if (args.diasFormaPago != null) return { regla: { dias: args.diasFormaPago }, origen: "forma_pago" };
   return { regla: args.general, origen: "general" };
 }

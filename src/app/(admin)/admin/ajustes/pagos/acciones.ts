@@ -16,13 +16,23 @@ function refrescar() {
 export const guardarFormaPago = accion(
   async (
     id: number | null,
-    d: { nombre: string; diasVencimiento: number; textoFactura: string; porDefecto?: boolean },
+    d: {
+      nombre: string;
+      diasVencimiento: number;
+      /** «Día N del mes siguiente»; null = vence a los días indicados. */
+      diaMes?: number | null;
+      textoFactura: string;
+      porDefecto?: boolean;
+    },
   ) => {
     await exigirAdmin();
     const nombre = d.nombre.trim();
     if (!nombre) throw new Error("Pon un nombre a la forma de pago.");
     if (!Number.isInteger(d.diasVencimiento) || d.diasVencimiento < 0 || d.diasVencimiento > 365) {
       throw new Error("Los días de vencimiento van de 0 a 365.");
+    }
+    if (d.diaMes != null && (!Number.isInteger(d.diaMes) || d.diaMes < 1 || d.diaMes > 31)) {
+      throw new Error("El día del mes va de 1 a 31.");
     }
     const supabase = await createClient();
 
@@ -36,6 +46,7 @@ export const guardarFormaPago = accion(
     const fila = {
       nombre,
       dias_vencimiento: d.diasVencimiento,
+      ...(d.diaMes !== undefined ? { vencimiento_dia_mes: d.diaMes } : {}),
       texto_factura: d.textoFactura.trim() || null,
       ...(d.porDefecto !== undefined ? { por_defecto: d.porDefecto } : {}),
     };

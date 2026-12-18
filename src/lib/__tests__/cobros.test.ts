@@ -20,6 +20,12 @@ describe("vencimientos", () => {
     expect(resolverVencimientoDefecto({ cliente: { dias: 60 }, diasFormaPago: 15, general }).origen).toBe("cliente");
     expect(resolverVencimientoDefecto({ cliente: null, diasFormaPago: 15, general }).regla).toEqual({ dias: 15 });
     expect(resolverVencimientoDefecto({ cliente: null, diasFormaPago: null, general }).origen).toBe("general");
+    expect(
+      resolverVencimientoDefecto({ cliente: null, diasFormaPago: 30, diaMesFormaPago: 30, general }).regla,
+    ).toEqual({ diaMes: 30 });
+    expect(
+      resolverVencimientoDefecto({ cliente: { dias: 90 }, diasFormaPago: 30, diaMesFormaPago: 30, general }).origen,
+    ).toBe("cliente");
   });
 });
 
