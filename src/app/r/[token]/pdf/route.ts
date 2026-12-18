@@ -3,6 +3,7 @@ import { crearClienteAdmin } from "@/lib/supabase/admin";
 import { generarPdf } from "@/lib/pdf";
 import { nombreArchivoEstadoCuenta, nombreArchivoFactura } from "@/lib/estado-cuenta-datos";
 import { hoyEnEspana } from "@/lib/estado-cuenta";
+import { exigirLimite } from "@/lib/limite-uso";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   if (!enlace || !enlace.activo || new Date(enlace.expira_en).getTime() < Date.now()) {
     return NextResponse.json({ error: "Enlace caducado o no válido" }, { status: 404 });
+  }
+
+  // Cada PDF arranca un Chrome en el servidor (cuesta tiempo y dinero en Vercel): límite por enlace
+  // para que un enlace filtrado no se pueda usar en bucle. 20 PDF por hora sobran para el cliente.
+  try {
+    await exigirLimite(`pdf-reclamacion:${token}`, 20, 3600, "Has descargado demasiados PDF seguidos. Espera un rato y vuelve a probar.");
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Demasiadas descargas." }, { status: 429 });
   }
 
   let ruta: string;

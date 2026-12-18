@@ -1,0 +1,95 @@
+# Copia de seguridad nocturna de la base de datos de Supabase, cifrada, en una carpeta privada
+# de Google Drive. Ver supabase/BACKUP.md para configurarla y para restaurar una copia.
+#
+# APAGADA hasta que se defina la variable del repositorio BACKUP_DRIVE_ATTIVO = true
+# (Settings → Secrets and variables → Actions → Variables). Mientras tanto el job se salta.
+name: Backup nocturno
+
+on:
+  schedule:
+    # 02:30 UTC (03:30 en Madrid en invierno, 04:30 en verano).
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-notturno
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: vars.BACKUP_DRIVE_ATTIVO == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+      CARTELLA_ID: ${{ vars.BACKUP_DRIVE_CARTELLA_ID }}
+      GIORNI_CONSERVAZIONE: ${{ vars.BACKUP_GIORNI_CONSERVAZIONE || '90' }}
+    steps:
+      - name: Comprobar configuración
+        run: |
+          falta=""
+          [ -n "$SUPABASE_DB_URL" ]   || falta="$falta SUPABASE_DB_URL"
+          [ -n "$BACKUP_PASSPHRASE" ] || falta="$falta BACKUP_PASSPHRASE"
+          [ -n "$RCLONE_CONF" ]       || falta="$falta RCLONE_CONF"
+          [ -n "$CARTELLA_ID" ]       || falta="$falta BACKUP_DRIVE_CARTELLA_ID"
+          if [ -n "$falta" ]; then echo "::error::Falta configurar:$falta"; exit 1; fi
+          if [ ${#BACKUP_PASSPHRASE} -lt 32 ]; then echo "::error::BACKUP_PASSPHRASE debe tener al menos 32 caracteres"; exit 1; fi
+
+      - name: Instalar pg_dump 17, gpg y rclone
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 gnupg rclone
+          /usr/lib/postgresql/17/bin/pg_dump --version
+          rclone version | head -1
+
+      - name: Volcar la base de datos
+        run: |
+          set -euo pipefail
+          PG=/usr/lib/postgresql/17/bin
+          FECHA=$(date -u +%Y-%m-%d)
+          mkdir -p volcado
+          # Esquema y datos de la app.
+          $PG/pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --no-privileges \
+            --schema=public --file="volcado/public.dump"
+          # Cuentas de acceso (usuarios, identidades, 2FA): solo datos, el esquema lo pone Supabase.
+          $PG/pg_dump "$SUPABASE_DB_URL" --format=custom --data-only \
+            --table=auth.users --table=auth.identities --table=auth.mfa_factors \
+            --file="volcado/auth.dump"
+          # Que el volcado se pueda leer (si está corrupto, falla aquí y no se sube).
+          $PG/pg_restore --list volcado/public.dump > /dev/null
+          $PG/pg_restore --list volcado/auth.dump > /dev/null
+          tar -czf "creativa-$FECHA.tar.gz" -C volcado .
+          echo "ARCHIVO=creativa-$FECHA.tar.gz" >> "$GITHUB_ENV"
+          ls -lh "creativa-$FECHA.tar.gz"
+
+      - name: Cifrar (AES-256)
+        run: |
+          set -euo pipefail
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "$ARCHIVO.gpg" "$ARCHIVO"
+          shred -u "$ARCHIVO"
+          rm -rf volcado
+
+      - name: Subir a Google Drive
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          rclone copy "$ARCHIVO.gpg" drive: --drive-root-folder-id "$CARTELLA_ID"
+          # Conserva solo los últimos N días.
+          rclone delete drive: --drive-root-folder-id "$CARTELLA_ID" \
+            --min-age "${GIORNI_CONSERVAZIONE}d" --include "creativa-*.tar.gz.gpg"
+          rclone lsl drive: --drive-root-folder-id "$CARTELLA_ID" --include "creativa-*.tar.gz.gpg" | tail -5
+
+      - name: Limpiar
+        if: always()
+        run: rm -f ~/.config/rclone/rclone.conf creativa-*.tar.gz creativa-*.tar.gz.gpg
