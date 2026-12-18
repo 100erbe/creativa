@@ -65,6 +65,7 @@ export default async function PaginaCliente({
     { data: empresa },
     { data: margenLineas },
     { data: productosCatalogo },
+    { data: enviosEmail },
   ] = await Promise.all([
     cliente.grupo_id
       ? supabase.from("grupos_empresariales").select("nombre").eq("id", cliente.grupo_id).maybeSingle()
@@ -109,7 +110,7 @@ export default async function PaginaCliente({
     cuentaConectada(),
     supabase
       .from("reclamaciones")
-      .select("id, creada_en, documentos, total_insoluto, destinatarios, remitente, canal")
+      .select("id, creada_en, documentos, total_insoluto, destinatarios, remitente, canal, enviada")
       .eq("cliente_id", clienteId)
       .order("creada_en", { ascending: false })
       .limit(5),
@@ -132,6 +133,12 @@ export default async function PaginaCliente({
       .eq("cliente_id", clienteId)
       .in("tipo", ["factura", "rectificativa", "presupuesto"]),
     supabase.from("productos").select("id, nombre"),
+    supabase
+      .from("envios_email")
+      .select("id, enviado_en, asunto, destinatarios, documento_id")
+      .eq("cliente_id", clienteId)
+      .order("enviado_en", { ascending: false })
+      .limit(5),
   ]);
   const filasMargen: FilaMargen[] = (margenLineas ?? []).flatMap((l) =>
     l.documento_id != null && l.tipo != null && l.estado != null && l.fecha != null
@@ -518,7 +525,7 @@ export default async function PaginaCliente({
                       <span className="flex items-center gap-1.5 font-medium text-texto-primario">
                         {fechaMedia(r.creada_en)}
                         <Insignia tono={r.canal === "whatsapp" ? "exito" : "neutro"}>
-                          {r.canal === "whatsapp" ? "WhatsApp" : "Email"}
+                          {r.canal === "whatsapp" ? "WhatsApp" : r.enviada ? "Email enviado" : "Borrador Gmail"}
                         </Insignia>
                       </span>
                       <span className="tabular-nums font-medium text-texto-critico">{euros(Number(r.total_insoluto))}</span>
@@ -530,8 +537,31 @@ export default async function PaginaCliente({
                 ))}
               </ul>
               <p className="text-xs text-texto-terciario">
-                Avisos preparados desde la app (borradores en Gmail y enlaces seguros por WhatsApp).
+                Avisos preparados desde la app (emails desde Gmail y enlaces seguros por WhatsApp).
               </p>
+            </Tarjeta>
+          )}
+
+          {(enviosEmail ?? []).length > 0 && (
+            <Tarjeta disposicion="libre" relleno="ninguno" className="flex flex-col gap-esp3 px-esp4 py-esp5 md:px-esp6">
+              <h2 className="text-titulo-panel text-texto-primario">Emails enviados</h2>
+              <ul className="flex flex-col divide-y divide-borde-default">
+                {(enviosEmail ?? []).map((e) => (
+                  <li key={e.id} className="flex flex-col gap-0.5 py-esp2 text-sm">
+                    <div className="flex items-center justify-between gap-esp2">
+                      {e.documento_id ? (
+                        <Link href={`/admin/documentos/${e.documento_id}`} className="truncate font-medium text-texto-marca hover:underline">
+                          {e.asunto}
+                        </Link>
+                      ) : (
+                        <span className="truncate font-medium text-texto-primario">{e.asunto}</span>
+                      )}
+                      <span className="shrink-0 text-xs text-texto-terciario">{fechaMedia(e.enviado_en)}</span>
+                    </div>
+                    <p className="truncate text-xs text-texto-terciario">para {e.destinatarios.join(", ")}</p>
+                  </li>
+                ))}
+              </ul>
             </Tarjeta>
           )}
 

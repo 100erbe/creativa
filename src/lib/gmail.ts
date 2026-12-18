@@ -3,11 +3,11 @@ import { crearClienteAdmin } from "@/lib/supabase/admin";
 import { cifradoConfigurado, cifrar, descifrar } from "@/lib/cifrado";
 
 // Conexión con la cuenta de Gmail del administrador (OAuth de Google) para dejar
-// borradores con adjuntos. El refresh token vive en la tabla cuenta_gmail, que solo
+// borradores o enviar correos con adjuntos. El refresh token vive en la tabla cuenta_gmail, que solo
 // lee el servidor con la service_role key: nunca llega al navegador. Además se guarda
 // cifrado (AES-256-GCM con TOKENS_SECRET, ver lib/cifrado.ts).
 //
-// Permiso pedido: gmail.compose (crear borradores). La app no lee el correo.
+// Permiso pedido: gmail.compose (crear borradores y enviar). La app no lee el correo.
 
 export const AMBITO_GMAIL = "https://www.googleapis.com/auth/gmail.compose";
 export const COOKIE_ESTADO_OAUTH = "gmail_oauth_estado";
@@ -124,11 +124,8 @@ export async function desconectarCuenta() {
 
 const RECONECTAR = "La conexión con Gmail ha caducado o se ha retirado el permiso. Vuelve a conectarla en Ajustes → Gmail.";
 
-/**
- * Crea un borrador en la cuenta conectada con el mensaje MIME ya montado.
- * Devuelve los ids y el enlace que abre el borrador en Gmail.
- */
-export async function crearBorrador(mensajeMime: string) {
+/** Pide un access token nuevo para la cuenta conectada. */
+async function acceso() {
   if (!gmailConfigurado()) throw new Error("Gmail no está configurado en el servidor (faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET).");
   const admin = clienteAdmin();
   const { data: cuenta } = await admin.from("cuenta_gmail").select("email, refresh_token").eq("id", 1).maybeSingle();
@@ -136,24 +133,50 @@ export async function crearBorrador(mensajeMime: string) {
 
   const token = await pedirToken({ refresh_token: descifrar(cuenta.refresh_token), grant_type: "refresh_token" });
   if (!token.access_token) throw new Error(token.error === "invalid_grant" ? RECONECTAR : `Google: ${token.error_description ?? token.error}`);
+  return { email: cuenta.email, accessToken: token.access_token };
+}
 
-  // Subida «media»: el cuerpo es el mensaje RFC 822 tal cual (admite adjuntos de hasta 35 MB).
-  const respuesta = await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/drafts?uploadType=media", {
+/** Sube el mensaje RFC 822 tal cual (subida «media», admite adjuntos de hasta 35 MB). */
+async function subirMensaje(ruta: string, mensajeMime: string, accessToken: string, queHace: string) {
+  const respuesta = await fetch(`https://gmail.googleapis.com/upload/gmail/v1/users/me/${ruta}?uploadType=media`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token.access_token}`, "Content-Type": "message/rfc822" },
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "message/rfc822" },
     body: mensajeMime,
     cache: "no-store",
   });
   if (respuesta.status === 401 || respuesta.status === 403) throw new Error(RECONECTAR);
   if (!respuesta.ok) {
     const detalle = (await respuesta.text().catch(() => "")).slice(0, 300);
-    throw new Error(`Gmail no ha aceptado el borrador (HTTP ${respuesta.status}). ${detalle}`);
+    throw new Error(`Gmail no ha aceptado ${queHace} (HTTP ${respuesta.status}). ${detalle}`);
   }
-  const borrador = (await respuesta.json()) as { id: string; message: { id: string } };
+  return respuesta.json();
+}
+
+/**
+ * Crea un borrador en la cuenta conectada con el mensaje MIME ya montado.
+ * Devuelve los ids y el enlace que abre el borrador en Gmail.
+ */
+export async function crearBorrador(mensajeMime: string) {
+  const { email, accessToken } = await acceso();
+  const borrador = (await subirMensaje("drafts", mensajeMime, accessToken, "el borrador")) as { id: string; message: { id: string } };
   return {
-    remitente: cuenta.email,
+    remitente: email,
     borradorId: borrador.id,
     mensajeId: borrador.message.id,
-    url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(cuenta.email)}#drafts?compose=${borrador.message.id}`,
+    url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#drafts?compose=${borrador.message.id}`,
+  };
+}
+
+/**
+ * Envía el mensaje MIME ya montado desde la cuenta conectada (queda en «Enviados» de Gmail).
+ * Devuelve el id del mensaje y el enlace que lo abre en Gmail.
+ */
+export async function enviarMensaje(mensajeMime: string) {
+  const { email, accessToken } = await acceso();
+  const mensaje = (await subirMensaje("messages/send", mensajeMime, accessToken, "el envío")) as { id: string; threadId?: string };
+  return {
+    remitente: email,
+    mensajeId: mensaje.id,
+    url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#sent/${mensaje.id}`,
   };
 }

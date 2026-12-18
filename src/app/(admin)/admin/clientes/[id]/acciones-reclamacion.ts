@@ -5,20 +5,21 @@ import { createClient } from "@/lib/supabase/server";
 import { crearClienteAdmin } from "@/lib/supabase/admin";
 import { exigirAdmin } from "@/lib/supabase/exigir-admin";
 import { accion } from "@/lib/accion";
-import { crearBorrador } from "@/lib/gmail";
+import { crearBorrador, enviarMensaje } from "@/lib/gmail";
 import { construirMensaje, type Adjunto } from "@/lib/mime";
 import { cargarEstadoCuenta, nombreArchivoEstadoCuenta, nombreArchivoFactura } from "@/lib/estado-cuenta-datos";
 import { BUCKET_RECLAMACIONES, LOTE_VALIDO, emailValido, rutaAdjunto } from "@/lib/reclamacion";
 
 /**
  * Crea en Gmail el borrador de reclamación con el estado de cuenta y las facturas vencidas
- * (ya preparados en el lote) y lo deja anotado en el historial del cliente.
+ * (ya preparados en el lote), o lo envía directamente si `enviar` es true, y lo deja anotado
+ * en el historial del cliente.
  */
 export const crearBorradorReclamacion = accion(
   async (
     clienteId: number,
     lote: string,
-    datos: { para: string[]; asunto: string; cuerpo: string; documentos: number[] },
+    datos: { para: string[]; asunto: string; cuerpo: string; documentos: number[]; enviar?: boolean },
   ) => {
     await exigirAdmin();
     if (!LOTE_VALIDO.test(lote)) throw new Error("Lote no válido.");
@@ -57,7 +58,11 @@ export const crearBorradorReclamacion = accion(
       adjuntos.push({ nombre: `${a.nombre}.pdf`, tipo: "application/pdf", contenido: new Uint8Array(await data.arrayBuffer()) });
     }
 
-    const borrador = await crearBorrador(construirMensaje({ para, asunto, cuerpo: datos.cuerpo, adjuntos }));
+    const mime = construirMensaje({ para, asunto, cuerpo: datos.cuerpo, adjuntos });
+    const enviar = datos.enviar === true;
+    const resultado = enviar
+      ? { ...(await enviarMensaje(mime)), borradorId: null }
+      : await crearBorrador(mime);
 
     const { error } = await supabase.from("reclamaciones").insert({
       cliente_id: clienteId,
@@ -65,9 +70,10 @@ export const crearBorradorReclamacion = accion(
       total_insoluto: estado.totalAReclamar,
       destinatarios: para,
       asunto,
-      remitente: borrador.remitente,
-      gmail_borrador_id: borrador.borradorId,
-      gmail_mensaje_id: borrador.mensajeId,
+      remitente: resultado.remitente,
+      gmail_borrador_id: resultado.borradorId,
+      gmail_mensaje_id: resultado.mensajeId,
+      enviada: enviar,
     });
     if (error) console.error("Reclamación · historial:", error.message);
 
@@ -82,7 +88,7 @@ export const crearBorradorReclamacion = accion(
     const borrar = sobrantes.flat();
     if (borrar.length) await almacen.remove(borrar);
     revalidatePath(`/admin/clientes/${clienteId}`);
-    return { url: borrador.url, remitente: borrador.remitente };
+    return { url: resultado.url, remitente: resultado.remitente, enviada: enviar };
   },
 );
 

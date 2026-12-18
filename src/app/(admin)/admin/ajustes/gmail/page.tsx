@@ -37,8 +37,9 @@ export default async function PaginaGmail({
         titulo="Gmail"
         subtitulo={
           <>
-            Con Gmail conectado, «Reclamar impagadas» deja en tu bandeja un borrador con el estado de cuenta y las
-          facturas vencidas ya adjuntas. Tú lo revisas y lo envías desde Gmail.
+            Con Gmail conectado puedes enviar desde la app, con el PDF ya adjunto, los presupuestos y facturas
+            («Enviar por email» en la ficha del documento) y las reclamaciones de impagados («Reclamar impagadas»,
+            que también puede dejarte un borrador en Gmail). Los emails salen desde esta cuenta y quedan en «Enviados».
           </>
         }
       />
@@ -88,7 +89,8 @@ export default async function PaginaGmail({
           </p>
         )}
         <p className="text-xs text-texto-terciario">
-          La app solo pide permiso para <strong>crear borradores</strong>: no lee tu correo ni envía nada por su cuenta.
+          La app solo pide permiso para <strong>crear borradores y enviar</strong>: no lee tu correo y solo envía
+          cuando pulsas «Enviar».
         </p>
       </section>
 
