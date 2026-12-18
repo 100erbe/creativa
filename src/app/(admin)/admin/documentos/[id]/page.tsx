@@ -9,6 +9,9 @@ import { euros, fechaMedia } from "@/lib/formato";
 import {
   ETIQUETA_ALCANCE,
   ETIQUETA_CAUSA_RECTIFICACION,
+  MODOS_RECTIFICACION,
+  avisoBorradorRectificativa,
+  esModoRectificacion,
   ETIQUETA_COBRO,
   ETIQUETA_ESTADO_DOC,
   ETIQUETA_TIPO,
@@ -219,6 +222,8 @@ export default async function PaginaDocumento({
           const rectificado = -(emitidas ?? []).reduce((s, r) => s + Number(r.total), 0);
           const restante = Math.max(0, Number(origen.total) - rectificado);
           const excede = -Number(doc.total) > restante + 0.005;
+          const modo = esModoRectificacion(doc.modo_rectificacion) ? doc.modo_rectificacion : null;
+          const aviso = excede ? null : avisoBorradorRectificativa(modo, Number(doc.total), restante);
           return {
             factura: origen.numero_completo ?? "",
             totalFactura: Number(origen.total),
@@ -228,7 +233,11 @@ export default async function PaginaDocumento({
             excede,
             // El borrador no abona exactamente lo que queda. En las facturas importadas las líneas pueden no
             // sumar el total del PDF: al copiarlas en negativo se recalculan y el abono sale por otro importe.
-            noCuadra: !excede && Math.abs(-Number(doc.total) - restante) > 0.01,
+            noCuadra: aviso === "no_es_total",
+            // Por diferencias: el borrador todavía abona la factura entera (no se han dejado solo las diferencias).
+            sigueSiendoTotal: aviso === "sigue_siendo_total",
+            // Solo corrección de datos: alguien ha puesto importes en las líneas.
+            tieneImporte: aviso === "tiene_importe",
             facturaImportada: !!origen.origen_datos,
           };
         })()
@@ -418,6 +427,9 @@ export default async function PaginaDocumento({
         {doc.motivo_rectificacion && (
           <p className="text-xs text-texto-secundario">
             Motivo: {doc.motivo_rectificacion}
+            {esModoRectificacion(doc.modo_rectificacion) && (
+              <> · {MODOS_RECTIFICACION.find((m) => m.clave === doc.modo_rectificacion)?.texto}</>
+            )}
             {doc.causa_rectificacion && (
               <>
                 {" "}
@@ -429,11 +441,25 @@ export default async function PaginaDocumento({
         )}
         {esBorrador && <AvisoFormaPagoDocumento />}
         {limiteRectificacion &&
-          (limiteRectificacion.rectificado > 0.005 || limiteRectificacion.excede || limiteRectificacion.noCuadra) && (
+          (limiteRectificacion.rectificado > 0.005 ||
+            limiteRectificacion.excede ||
+            limiteRectificacion.noCuadra ||
+            limiteRectificacion.sigueSiendoTotal ||
+            limiteRectificacion.tieneImporte) && (
           <div
-            role={limiteRectificacion.excede || limiteRectificacion.noCuadra ? "alert" : undefined}
+            role={
+              limiteRectificacion.excede ||
+              limiteRectificacion.noCuadra ||
+              limiteRectificacion.sigueSiendoTotal ||
+              limiteRectificacion.tieneImporte
+                ? "alert"
+                : undefined
+            }
             className={`flex flex-col gap-1 rounded-md border px-esp3 py-esp2 text-xs text-texto-primario ${
-              limiteRectificacion.excede || limiteRectificacion.noCuadra
+              limiteRectificacion.excede ||
+              limiteRectificacion.noCuadra ||
+              limiteRectificacion.sigueSiendoTotal ||
+              limiteRectificacion.tieneImporte
                 ? "border-borde-aviso bg-fondo-aviso-sutil"
                 : "border-borde-default bg-fondo-superficie"
             }`}
@@ -473,6 +499,19 @@ export default async function PaginaDocumento({
                   emitirlo así.
                 </p>
               </>
+            )}
+            {limiteRectificacion.sigueSiendoTotal && (
+              <p className="text-sm font-semibold text-texto-aviso">
+                Rectificativa por diferencias: el borrador todavía abona la factura entera (
+                {euros(Number(doc.total))}). Con «Editar líneas» borra las líneas que no cambian y deja en las demás
+                solo la diferencia de cantidad o precio.
+              </p>
+            )}
+            {limiteRectificacion.tieneImporte && (
+              <p className="text-sm font-semibold text-texto-aviso">
+                Rectificativa solo de datos, pero las líneas suman {euros(Number(doc.total))}. Si hay que cambiar
+                importes, crea la rectificativa por diferencias.
+              </p>
             )}
           </div>
         )}
@@ -819,7 +858,11 @@ export default async function PaginaDocumento({
               avisoEmision={
                 limiteRectificacion?.noCuadra
                   ? `Esta rectificativa abona ${euros(Number(doc.total))}, no lo que queda de la factura ${limiteRectificacion.factura} (${euros(-limiteRectificacion.restante)}): no es un abono total.`
-                  : null
+                  : limiteRectificacion?.sigueSiendoTotal
+                    ? `Esta rectificativa es por diferencias pero abona la factura ${limiteRectificacion.factura} entera (${euros(Number(doc.total))}).`
+                    : limiteRectificacion?.tieneImporte
+                      ? `Esta rectificativa es solo de datos pero tiene importe (${euros(Number(doc.total))}).`
+                      : null
               }
               facturaImportada={doc.tipo === "factura" && !!doc.origen_datos}
             />

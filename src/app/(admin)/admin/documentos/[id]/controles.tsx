@@ -4,7 +4,12 @@ import { useContext, useState } from "react";
 import Link from "next/link";
 import { Boton, clasesBoton } from "@/components/ui/boton";
 import { Icono } from "@/components/ui/iconos";
-import { MOTIVOS_RECTIFICACION, textoMotivoRectificacion } from "@/lib/documentos";
+import {
+  MODOS_RECTIFICACION,
+  MOTIVOS_RECTIFICACION,
+  textoMotivoRectificacion,
+  type ModoRectificacion,
+} from "@/lib/documentos";
 import { emitirDocumento, convertirDocumento, duplicarDocumento, eliminarBorrador, cambiarEstadoPresupuesto, anularDocumento } from "./acciones";
 import { eliminarOptimista } from "@/lib/eliminacion-optimista";
 import { desenvolver } from "@/lib/accion";
@@ -73,12 +78,16 @@ export function AccionesDocumento({
   const [fecha, setFecha] = useState(hoy());
   const [claveMotivo, setClaveMotivo] = useState("");
   const [detalleMotivo, setDetalleMotivo] = useState("");
+  // Cómo se precompila la rectificativa: lo propone el motivo y se puede cambiar.
+  const [modoElegido, setModoElegido] = useState<ModoRectificacion | null>(null);
   const [confirmarEmision, setConfirmarEmision] = useState(false);
   // Tras compartir o enviar por email un presupuesto recién emitido, se propone marcarlo como enviado.
   const [ofrecerEnviado, setOfrecerEnviado] = useState(false);
 
   const motivoElegido = MOTIVOS_RECTIFICACION.find((m) => m.clave === claveMotivo);
   const motivoListo = !!motivoElegido && (!motivoElegido.detalleObligatorio || detalleMotivo.trim().length > 0);
+  const modoRectificacion = modoElegido ?? motivoElegido?.modo ?? null;
+  const infoModo = MODOS_RECTIFICACION.find((m) => m.clave === modoRectificacion);
 
   const esBorrador = estado === "borrador";
   const emitido = !esBorrador && estado !== "anulado";
@@ -371,7 +380,10 @@ export function AccionesDocumento({
             Motivo de la rectificación
             <select
               value={claveMotivo}
-              onChange={(e) => setClaveMotivo(e.target.value)}
+              onChange={(e) => {
+                setClaveMotivo(e.target.value);
+                setModoElegido(null);
+              }}
               className="h-11 md:h-9 rounded-lg border border-borde-campo bg-fondo-superficie px-esp2 text-base md:text-sm text-texto-primario"
             >
               <option value="" disabled>
@@ -399,10 +411,33 @@ export function AccionesDocumento({
               className="h-11 md:h-9 rounded-lg border border-borde-campo bg-fondo-superficie px-esp3 text-base md:text-sm text-texto-primario outline-none focus:border-borde-foco"
             />
           )}
+          {motivoElegido && (
+            <fieldset className="flex flex-col gap-1">
+              <legend className="mb-1 text-xs text-texto-secundario">Cómo se prepara la rectificativa</legend>
+              {MODOS_RECTIFICACION.map((m) => (
+                <label key={m.clave} className="flex items-start gap-esp2 text-sm text-texto-primario">
+                  <input
+                    type="radio"
+                    name="modo-rectificacion"
+                    value={m.clave}
+                    checked={modoRectificacion === m.clave}
+                    onChange={() => setModoElegido(m.clave)}
+                    className="mt-1"
+                  />
+                  <span>
+                    {m.texto}
+                    {m.clave === motivoElegido.modo && (
+                      <span className="text-xs text-texto-terciario"> · recomendado para este motivo</span>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <Boton
             variante="secundario"
             cargando={pendiente}
-            disabled={!motivoListo}
+            disabled={!motivoListo || !modoRectificacion}
             onClick={() =>
               ejecutar(async () => {
                 const nuevo = await desenvolver(
@@ -411,17 +446,19 @@ export function AccionesDocumento({
                     "rectificativa",
                     textoMotivoRectificacion(claveMotivo, detalleMotivo),
                     motivoElegido!.causa,
+                    modoRectificacion!,
                   ),
                 );
                 router.push(`/admin/documentos/${nuevo}`);
               })
             }
           >
-            Crear rectificativa (abono total)
+            Crear rectificativa{infoModo ? ` (${infoModo.texto.toLowerCase()})` : ""}
           </Boton>
           <p className="text-xs text-texto-terciario">
-            Se crea en borrador con todas las líneas en negativo. Para un abono parcial, ajusta las líneas antes de
-            emitirla.
+            {infoModo
+              ? `Se crea en borrador con referencia a la factura original. ${infoModo.ayuda} Todo sigue editable antes de emitirla.`
+              : "Elige el motivo: según el motivo, el borrador se prepara como abono total, solo con la diferencia o solo con la corrección de datos."}
           </p>
           {facturaImportada && (
             <p className="text-xs text-texto-aviso">

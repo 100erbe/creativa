@@ -797,6 +797,7 @@ export type Database = {
           incongruencia_conocida: boolean
           incongruencia_nota: string | null
           motivo_exencion: string | null
+          modo_rectificacion: string | null
           motivo_rectificacion: string | null
           motivo_revision: string | null
           notas_cliente: string | null
@@ -867,6 +868,7 @@ export type Database = {
           incongruencia_conocida?: boolean
           incongruencia_nota?: string | null
           motivo_exencion?: string | null
+          modo_rectificacion?: string | null
           motivo_rectificacion?: string | null
           motivo_revision?: string | null
           notas_cliente?: string | null
@@ -936,6 +938,7 @@ export type Database = {
           incongruencia_conocida?: boolean
           incongruencia_nota?: string | null
           motivo_exencion?: string | null
+          modo_rectificacion?: string | null
           motivo_rectificacion?: string | null
           motivo_revision?: string | null
           notas_cliente?: string | null
@@ -2885,6 +2888,7 @@ export type Database = {
       convertir_documento: {
         Args: {
           p_causa?: string
+          p_modo?: string
           p_motivo?: string
           p_origen: number
           p_tipo: Database["public"]["Enums"]["tipo_documento"]
