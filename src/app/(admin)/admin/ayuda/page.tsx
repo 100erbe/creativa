@@ -86,14 +86,15 @@ const GUIAS: Guia[] = [
   {
     icono: "gastos",
     titulo: "Revisar datos importados",
-    resumen: "Los documentos de la importación pueden quedar marcados «Por revisar».",
+    resumen: "Los documentos de la importación pueden quedar marcados «Por revisar» o «Incongruencia conocida».",
     pasos: [
       "En Documentos, usa el filtro «Por revisar» o «Facturas sin vencimiento».",
-      "Completa la fecha de vencimiento: sin ella, la antigüedad del saldo no es fiable.",
       "Pulsa «Marcar como revisado» cuando los datos sean correctos.",
+      "Si una factura ya declarada tiene un error que no se va a corregir, márcala como «Incongruencia conocida» y explica el error: queda señalada en su ficha, sin avisos.",
+      "El filtro «Incongruencias conocidas» las lista todas y permite descargar el CSV para el gestor.",
     ],
-    href: "/admin/documentos?revision=revisar",
-    enlace: "Abrir la cola de revisión",
+    href: "/admin/documentos?revision=incongruencia",
+    enlace: "Ver incongruencias conocidas",
   },
 ];
 

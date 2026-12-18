@@ -326,7 +326,7 @@ export function BarraFiltrosDocumentos({
                           "inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-esp3 text-xs font-medium transition-colors duration-rapida ease-suave active:scale-press",
                           activo
                             ? "border-borde-marca bg-fondo-marca-sutil font-semibold text-texto-marca"
-                            : n > 0
+                            : n > 0 && r.valor !== "incongruencia"
                               ? "border-borde-aviso bg-fondo-aviso-sutil text-texto-aviso hover:opacity-90"
                               : "border-borde-default bg-fondo-sutil text-texto-secundario hover:bg-fondo-hover",
                         )}
