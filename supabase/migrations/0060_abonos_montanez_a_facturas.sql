@@ -13,10 +13,11 @@
 -- de modo que el IVA sigue en el 1T 2026 como en el libro contable.
 -- En el libro registro AEAT pasan de R1 a F1.
 --
--- PENDIENTE antes de aplicar (confirmar con el cliente):
---   · IVA de AB-003: 720 € sobre 3.600 € (20 %); al 21 % serían 756 €.
---   · NIF de Montañez (cliente_documento vacío).
---   · Número y título del documento entregado a Montañez, si existe.
+-- · Se completa el NIF del destinatario (B-92695113, Registro Mercantil
+--   vía infonif/iberinform), que faltaba en los tres documentos.
+-- · No se conoce el número ni el título del documento original: se usa
+--   la numeración FR y el número anterior queda en notas_internas.
+-- · IVA de AB-003: 720 € sobre 3.600 € (20 %). Ver decisión en el PR.
 -- =====================================================================
 
 begin;
@@ -36,6 +37,7 @@ update public.documentos d
        serie_id             = s.id,
        numero               = m.nuevo,
        numero_completo      = public.formatear_numero(s.id, 2026, m.nuevo),
+       cliente_documento    = 'B-92695113',
        causa_rectificacion  = null,
        motivo_rectificacion = null,
        revisar              = false,
