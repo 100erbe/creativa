@@ -2,8 +2,7 @@ import Link from "next/link";
 import { Insignia, TONO_POR_ESTADO } from "@/components/ui/insignia";
 import { ETIQUETA_SOPORTE, etiquetaEstado } from "@/lib/etiquetas";
 import { cn } from "@/lib/cn";
-import type { PrevisionDia } from "@/lib/meteo";
-import { IconoMeteo } from "@/components/shared/icono-meteo";
+import type { PuntoMeteoManana } from "@/lib/meteo-manana";
 import { extraerCiudadYCalle, type FilaEnriquecida } from "@/components/empleado/tarjeta-punto";
 
 function formatearDiaMes(fechaIso: string | null): { dia: string; mes: string } | null {
@@ -23,7 +22,18 @@ function formatearDiaMes(fechaIso: string | null): { dia: string; mes: string } 
  * bloque de fecha (formato «14 NOV») a la izquierda ocupando la altura de las dos líneas
  * y sin icono de mapa a la derecha.
  */
-export function TarjetaProximaInstalacion({ p, lluvia }: { p: FilaEnriquecida; lluvia?: PrevisionDia | null }) {
+function InsigniaMeteo({ children, className, title }: { children: React.ReactNode; className: string; title: string }) {
+  return (
+    <span
+      title={title}
+      className={cn("rounded-completo px-1.5 py-0.5 text-micro font-bold tabular-nums text-texto-inverso", className)}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function TarjetaProximaInstalacion({ p, meteo }: { p: FilaEnriquecida; meteo?: PuntoMeteoManana | null }) {
   const retirada = p.rol_asignacion === "retirador";
   const { ciudad, calle } = extraerCiudadYCalle(p.direccion);
   const soporte = p.tipo_soporte ? (ETIQUETA_SOPORTE[p.tipo_soporte] ?? p.tipo_soporte) : null;
@@ -34,8 +44,11 @@ export function TarjetaProximaInstalacion({ p, lluvia }: { p: FilaEnriquecida; l
     ? "border-borde-critico-sutil border-l-4 border-l-borde-critico bg-fondo-critico-sutil/45"
     : p.esAtrasado
       ? "border-borde-peligro-sutil border-l-4 border-l-borde-peligro bg-fondo-superficie"
-      : lluvia
-        ? "border-borde-info border-l-4 border-l-texto-info bg-fondo-info-sutil/60"
+      : meteo
+        ? cn(
+            "border-borde-default border-l-4 bg-fondo-superficie",
+            meteo.lluvia ? "border-l-texto-info" : meteo.calor ? "border-l-texto-calor" : "border-l-texto-uv",
+          )
         : "border-borde-default bg-fondo-superficie";
 
   const colorDia = p.esCritico
@@ -77,14 +90,20 @@ export function TarjetaProximaInstalacion({ p, lluvia }: { p: FilaEnriquecida; l
         <div className="flex items-center justify-between gap-esp2">
           <p className="min-w-0 flex-1 truncate text-sm font-semibold text-texto-primario">{p.punto}</p>
           <div className="flex shrink-0 items-center gap-1.5">
-            {lluvia && (
-              <span
-                title={`${lluvia.descripcion} · lluvia ${lluvia.probLluvia}% (${lluvia.mmLluvia} mm)`}
-                className="inline-flex items-center gap-1 rounded-completo bg-texto-info px-2 py-0.5 text-micro font-bold tabular-nums text-white"
-              >
-                <IconoMeteo tipo={lluvia.icono} size={14} />
-                {lluvia.probLluvia}%
-              </span>
+            {meteo?.lluvia && (
+              <InsigniaMeteo className="bg-texto-info" title={`Lluvia ${meteo.dia.probLluvia}% (${meteo.dia.mmLluvia} mm)`}>
+                {meteo.dia.probLluvia}%
+              </InsigniaMeteo>
+            )}
+            {meteo?.calor && (
+              <InsigniaMeteo className="bg-texto-calor" title={`Máxima ${meteo.dia.tempMax} °C`}>
+                {meteo.dia.tempMax}°
+              </InsigniaMeteo>
+            )}
+            {meteo?.uv && (
+              <InsigniaMeteo className="bg-texto-uv" title={`Índice UV ${meteo.dia.uvMax}`}>
+                UV {Math.round(meteo.dia.uvMax)}
+              </InsigniaMeteo>
             )}
             {retirada && <Insignia tono="info">Retirar</Insignia>}
             {p.esCritico ? (

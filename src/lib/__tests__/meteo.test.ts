@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   claveCoordenadas,
+  hayRiesgoCalor,
   hayRiesgoLluvia,
+  hayRiesgoUv,
   hayRiesgoViento,
   interpretarCodigoWmo,
   previsionParaFecha,
@@ -48,6 +50,7 @@ describe("utilidades meteorológicas", () => {
           probLluvia: 75,
           mmLluvia: 6.4,
           vientoMax: 28,
+          uvMax: 3,
         },
       ],
     };
@@ -55,5 +58,12 @@ describe("utilidades meteorológicas", () => {
     expect(previsionParaFecha(zona, "2026-05-10")?.probLluvia).toBe(75);
     expect(previsionParaFecha(zona, "2026-05-25")).toBeNull();
     expect(previsionParaFecha(null, "2026-05-10")).toBeNull();
+  });
+
+  it("detecta calor y UV alto con los umbrales de trabajo al aire libre", () => {
+    expect(hayRiesgoCalor({ tempMax: 31 })).toBe(false);
+    expect(hayRiesgoCalor({ tempMax: 32 })).toBe(true);
+    expect(hayRiesgoUv({ uvMax: 7.9 })).toBe(false);
+    expect(hayRiesgoUv({ uvMax: 8 })).toBe(true);
   });
 });

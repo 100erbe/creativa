@@ -23,11 +23,13 @@ const v = (o: Record<string, string>, k: string): string => o[k] ?? (() => { thr
 for (const k of ["primario", "secundario", "terciario"]) {
   for (const b of [...fondosTexto, "hover"]) pares.push([`texto-${k}`, v(t, k), `fondo-${b}`, v(f, b), 4.5]);
 }
-for (const k of ["marca", "exito", "aviso", "peligro", "critico", "info"]) {
+for (const k of ["marca", "exito", "aviso", "peligro", "critico", "info", "calor", "uv"]) {
   for (const b of fondosTexto) pares.push([`texto-${k}`, v(t, k), `fondo-${b}`, v(f, b), 4.5]);
 }
 for (const b of ["marca", "marca-hover", "peligro", "peligro-hover", "critico", "critico-hover"]) pares.push(["texto-sobre-marca/inverso", v(t, "sobre-marca"), `fondo-${b}`, v(f, b), 4.5]);
 pares.push(["texto-inverso", v(t, "inverso"), "fondo-inverso", v(f, "inverso"), 4.5]);
+// Insignias sólidas de avisos meteorológicos: texto blanco sobre el color del aviso.
+for (const k of ["info", "calor", "uv"]) pares.push([`blanco sobre texto-${k}`, "#FFFFFF", `texto-${k}`, v(t, k), 4.5]);
 // Documento imprimible
 for (const [k, b] of [["texto", "papel"], ["texto-suave", "papel"], ["tenue", "papel"], ["tenue", "fondo"], ["sello", "papel"], ["acento", "papel"], ["sobre-acento", "acento"]] as const) {
   const d = documento as Record<string, string>;

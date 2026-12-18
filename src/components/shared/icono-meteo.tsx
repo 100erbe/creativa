@@ -141,6 +141,13 @@ export function IconoMeteo({
           </g>
         </>
       )}
+      {tipo === "calor" && (
+        <>
+          <rect x="13" y="4" width="6" height="16" rx="3" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1.6" />
+          <circle cx="16" cy="23" r="5" fill="#EF4444" stroke="#DC2626" strokeWidth="1.6" />
+          <path d="M16 9v12" stroke="#DC2626" strokeWidth="2.4" strokeLinecap="round" />
+        </>
+      )}
     </svg>
   );
 }
