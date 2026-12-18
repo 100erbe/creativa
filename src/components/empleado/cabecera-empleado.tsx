@@ -140,7 +140,7 @@ export function CabeceraEmpleado({
       {/* Barra inferior fija de navegación rápida para uso con el pulgar */}
       <nav
         aria-label="Navegación principal de campo"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-esp1 border-t border-borde-default bg-fondo-superficie px-esp1 pt-esp1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+        className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto grid w-[94%] max-w-xl grid-cols-5 gap-esp1 rounded-2xl border border-borde-default/70 bg-fondo-superficie/90 p-esp1 shadow-elevado backdrop-blur-md"
       >
         {ENLACES_BARRA.map((enlace) => {
           const activo =
