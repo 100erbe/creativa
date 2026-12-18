@@ -9,7 +9,9 @@ export type TipoIconoMeteo =
   | "llovizna"
   | "lluvia"
   | "tormenta"
-  | "nieve";
+  | "nieve"
+  /** Solo para avisos de calor (no lo devuelve `interpretarCodigoWmo`). */
+  | "calor";
 
 export type PrevisionDia = {
   /** AAAA-MM-DD en Europe/Madrid */
@@ -22,6 +24,8 @@ export type PrevisionDia = {
   probLluvia: number;
   mmLluvia: number;
   vientoMax: number;
+  /** Índice UV máximo del día (0 si Open-Meteo no lo da). */
+  uvMax: number;
 };
 
 export type PrevisionZona = {
@@ -40,6 +44,12 @@ export const UMBRAL_LLUVIA_PROB = 40;
 export const UMBRAL_LLUVIA_MM = 1;
 /** Umbral de viento fuerte relevante para lonas y vallas (km/h). */
 export const UMBRAL_VIENTO_KMH = 45;
+/** Calor relevante para trabajo al aire libre (máxima del día, °C) y nivel «extremo». */
+export const UMBRAL_CALOR_C = 32;
+export const UMBRAL_CALOR_EXTREMO_C = 36;
+/** Índice UV «muy alto» (OMS) y «extremo». */
+export const UMBRAL_UV = 8;
+export const UMBRAL_UV_EXTREMO = 11;
 
 const CODIGOS_LLUVIA = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
 
@@ -69,6 +79,14 @@ export function hayRiesgoViento(d: Pick<PrevisionDia, "vientoMax">): boolean {
   return d.vientoMax >= UMBRAL_VIENTO_KMH;
 }
 
+export function hayRiesgoCalor(d: Pick<PrevisionDia, "tempMax">): boolean {
+  return d.tempMax >= UMBRAL_CALOR_C;
+}
+
+export function hayRiesgoUv(d: Pick<PrevisionDia, "uvMax">): boolean {
+  return d.uvMax >= UMBRAL_UV;
+}
+
 /** Clave de caché redondeada a ~1 km para agrupar puntos en la misma zona. */
 export function claveCoordenadas(lat: number, lon: number): string {
   return `${lat.toFixed(2)},${lon.toFixed(2)}`;
@@ -88,6 +106,7 @@ type RespuestaOpenMeteo = {
     precipitation_probability_max?: (number | null)[];
     precipitation_sum?: (number | null)[];
     wind_speed_10m_max?: (number | null)[];
+    uv_index_max?: (number | null)[];
   };
 };
 
@@ -99,7 +118,7 @@ export async function obtenerPrevisionZona(lat: number, lon: number): Promise<Pr
   const url =
     `https://api.open-meteo.com/v1/forecast` +
     `?latitude=${latR}&longitude=${lonR}` +
-    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max` +
     `&current=temperature_2m,weather_code,wind_speed_10m` +
     `&timezone=Europe%2FMadrid&forecast_days=16`;
 
@@ -125,6 +144,7 @@ export async function obtenerPrevisionZona(lat: number, lon: number): Promise<Pr
         probLluvia: Math.round(Number(json.daily?.precipitation_probability_max?.[i] ?? 0)),
         mmLluvia: Math.round(Number(json.daily?.precipitation_sum?.[i] ?? 0) * 10) / 10,
         vientoMax: Math.round(Number(json.daily?.wind_speed_10m_max?.[i] ?? 0)),
+        uvMax: Math.round(Number(json.daily?.uv_index_max?.[i] ?? 0) * 10) / 10,
       };
     });
 

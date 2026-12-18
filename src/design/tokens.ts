@@ -53,6 +53,8 @@ export const texto = {
   terciario: "#676C7C",
   "sobre-marca": "#FFFFFF", marca: "#5A4BE7", inverso: "#FFFFFF",
   exito: "#167B65", aviso: "#915B13", peligro: "#B5485F", critico: "#8E2440", info: "#3568C8",
+  // Avisos meteorológicos del empleado (además de `info` para la lluvia).
+  calor: "#B42318", uv: "#6B3FD4",
 };
 
 export const borde = {

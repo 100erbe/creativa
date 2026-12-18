@@ -4,11 +4,11 @@ import { SubtituloHoy } from "@/components/ui/subtitulo-hoy";
 import { KpiStripDesplegable } from "@/components/empleado/kpi-strip-desplegable";
 import { TarjetaProyeccionAgenda } from "@/components/empleado/tarjeta-proyeccion-agenda";
 import { TarjetaProximaInstalacion } from "@/components/empleado/tarjeta-proxima-instalacion";
-import { AvisoLluviaMananaBanner } from "@/components/empleado/aviso-lluvia-manana";
+import { AvisoMeteoMananaBanner } from "@/components/empleado/aviso-meteo-manana";
 import { BotonAccionRapida } from "@/app/(empleado)/app/agenda/boton-accion-rapida";
 import { cargarDatosAgenda } from "@/lib/agenda-datos";
 import { saludo } from "@/lib/saludo";
-import { cargarAvisoLluviaManana } from "@/lib/lluvia-manana";
+import { cargarAvisoMeteoManana } from "@/lib/meteo-manana";
 
 export const dynamic = "force-dynamic";
 
@@ -28,10 +28,8 @@ export default async function PaginaInicioEmpleado() {
   } = await cargarDatosAgenda();
 
   const proximasInstalaciones = pendientes.slice(0, LIMITE_PROXIMAS);
-  const avisoLluvia = await cargarAvisoLluviaManana(pendientes, hoy);
-  const lluviaPorPunto = new Map(
-    (avisoLluvia?.puntos ?? []).map((pl) => [pl.puntoId, pl.dia] as const),
-  );
+  const avisoMeteo = await cargarAvisoMeteoManana(pendientes, hoy);
+  const meteoPorPunto = new Map((avisoMeteo?.puntos ?? []).map((pm) => [pm.puntoId, pm] as const));
 
   return (
     <div className="flex flex-col gap-esp5 px-esp4 pt-esp5">
@@ -42,7 +40,7 @@ export default async function PaginaInicioEmpleado() {
         acciones={<BotonAccionRapida puntosActivos={puntosActivos} />}
       />
 
-      {avisoLluvia && <AvisoLluviaMananaBanner aviso={avisoLluvia} />}
+      {avisoMeteo && <AvisoMeteoMananaBanner aviso={avisoMeteo} />}
 
       <KpiStripDesplegable
         deHoy={deHoyAll}
@@ -69,9 +67,9 @@ export default async function PaginaInicioEmpleado() {
               <TarjetaProximaInstalacion
                 key={p.asignacion_id}
                 p={p}
-                lluvia={
-                  p.punto_id != null && p.fecha_programada === avisoLluvia?.fecha && p.rol_asignacion !== "retirador"
-                    ? lluviaPorPunto.get(p.punto_id)
+                meteo={
+                  p.punto_id != null && p.fecha_programada === avisoMeteo?.fecha && p.rol_asignacion !== "retirador"
+                    ? meteoPorPunto.get(p.punto_id)
                     : undefined
                 }
               />
