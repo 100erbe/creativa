@@ -234,7 +234,7 @@ export default async function PaginaDocumento({
             // El borrador no abona exactamente lo que queda. En las facturas importadas las líneas pueden no
             // sumar el total del PDF: al copiarlas en negativo se recalculan y el abono sale por otro importe.
             noCuadra: aviso === "no_es_total",
-            // Por diferencias: el borrador todavía abona la factura entera (no se han dejado solo las diferencias).
+            // Abono parcial: el borrador todavía abona la factura entera (no se han borrado las líneas que no se abonan).
             sigueSiendoTotal: aviso === "sigue_siendo_total",
             // Solo corrección de datos: alguien ha puesto importes en las líneas.
             tieneImporte: aviso === "tiene_importe",
@@ -428,7 +428,7 @@ export default async function PaginaDocumento({
           <p className="text-xs text-texto-secundario">
             Motivo: {doc.motivo_rectificacion}
             {esModoRectificacion(doc.modo_rectificacion) && (
-              <> · {MODOS_RECTIFICACION.find((m) => m.clave === doc.modo_rectificacion)?.texto}</>
+              <> · {MODOS_RECTIFICACION.find((m) => m.clave === doc.modo_rectificacion)?.corto}</>
             )}
             {doc.causa_rectificacion && (
               <>
@@ -502,15 +502,14 @@ export default async function PaginaDocumento({
             )}
             {limiteRectificacion.sigueSiendoTotal && (
               <p className="text-sm font-semibold text-texto-aviso">
-                Rectificativa por diferencias: el borrador todavía abona la factura entera (
-                {euros(Number(doc.total))}). Con «Editar líneas» borra las líneas que no cambian y deja en las demás
-                solo la diferencia de cantidad o precio.
+                Abono parcial: el borrador todavía abona la factura entera ({euros(Number(doc.total))}). Con
+                «Editar líneas» borra las líneas que no se abonan y ajusta cantidad o precio en las demás.
               </p>
             )}
             {limiteRectificacion.tieneImporte && (
               <p className="text-sm font-semibold text-texto-aviso">
                 Rectificativa solo de datos, pero las líneas suman {euros(Number(doc.total))}. Si hay que cambiar
-                importes, crea la rectificativa por diferencias.
+                importes, crea un abono parcial.
               </p>
             )}
           </div>
@@ -859,7 +858,7 @@ export default async function PaginaDocumento({
                 limiteRectificacion?.noCuadra
                   ? `Esta rectificativa abona ${euros(Number(doc.total))}, no lo que queda de la factura ${limiteRectificacion.factura} (${euros(-limiteRectificacion.restante)}): no es un abono total.`
                   : limiteRectificacion?.sigueSiendoTotal
-                    ? `Esta rectificativa es por diferencias pero abona la factura ${limiteRectificacion.factura} entera (${euros(Number(doc.total))}).`
+                    ? `Esta rectificativa es un abono parcial pero abona la factura ${limiteRectificacion.factura} entera (${euros(Number(doc.total))}).`
                     : limiteRectificacion?.tieneImporte
                       ? `Esta rectificativa es solo de datos pero tiene importe (${euros(Number(doc.total))}).`
                       : null

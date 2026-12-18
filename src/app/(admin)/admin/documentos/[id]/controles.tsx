@@ -453,12 +453,12 @@ export function AccionesDocumento({
               })
             }
           >
-            Crear rectificativa{infoModo ? ` (${infoModo.texto.toLowerCase()})` : ""}
+            Crear rectificativa{infoModo ? ` (${infoModo.corto.toLowerCase()})` : ""}
           </Boton>
           <p className="text-xs text-texto-terciario">
             {infoModo
               ? `Se crea en borrador con referencia a la factura original. ${infoModo.ayuda} Todo sigue editable antes de emitirla.`
-              : "Elige el motivo: según el motivo, el borrador se prepara como abono total, solo con la diferencia o solo con la corrección de datos."}
+              : "Elige el motivo: según el motivo, el borrador se prepara como abono total, abono parcial o solo corrección de datos."}
           </p>
           {facturaImportada && (
             <p className="text-xs text-texto-aviso">

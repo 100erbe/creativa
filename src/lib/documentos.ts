@@ -244,26 +244,29 @@ export const ETIQUETA_CAUSA_RECTIFICACION: Record<CausaRectificacion, string> = 
 /**
  * Cómo se precompila el borrador de una rectificativa (columna modo_rectificacion):
  * · total: todas las líneas de la factura en negativo, la factura queda a cero.
- * · diferencias: las mismas líneas en negativo, para dejar solo lo que cambia.
+ * · diferencias (abono parcial): las mismas líneas en negativo, para dejar solo lo que se abona.
  * · datos: las mismas líneas con precio 0 (importe 0), solo se corrigen datos no económicos.
  */
 export type ModoRectificacion = "total" | "diferencias" | "datos";
 
-export const MODOS_RECTIFICACION: { clave: ModoRectificacion; texto: string; ayuda: string }[] = [
+export const MODOS_RECTIFICACION: { clave: ModoRectificacion; corto: string; texto: string; ayuda: string }[] = [
   {
     clave: "total",
-    texto: "Abono total",
-    ayuda: "Copia todas las líneas de la factura en negativo: la factura queda a cero.",
+    corto: "Abono total",
+    texto: "Abono total: anula toda la factura",
+    ayuda: "Copia todas las líneas de la factura en negativo, con sus cantidades: la factura queda a cero.",
   },
   {
     clave: "diferencias",
-    texto: "Solo la diferencia",
+    corto: "Abono parcial",
+    texto: "Abono parcial: solo algunas líneas o importes",
     ayuda:
-      "Copia las líneas en negativo para que dejes solo la diferencia: borra las que no cambian y ajusta cantidad o precio en las demás.",
+      "Copia las líneas en negativo, con sus cantidades: borra las que no se abonan (p. ej. lo entregado) y ajusta cantidad o precio en las demás.",
   },
   {
     clave: "datos",
-    texto: "Solo datos, sin importe",
+    corto: "Solo datos",
+    texto: "Solo corregir datos, sin importe",
     ayuda:
       "Copia las líneas con precio 0 (importe 0). Corrige antes la ficha del cliente: sus datos se toman al emitir.",
   },
