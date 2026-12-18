@@ -5,16 +5,19 @@ import { ModalFotoRapida, type CapturaFoto } from "@/components/empleado/modal-f
 import type { PuntoActivoAgenda } from "@/lib/distancia";
 import { obtenerUbicacion } from "@/lib/ubicacion";
 import { MazoAcciones } from "@/components/ui/mazo-acciones";
+import { ModalIncidenciaRapida } from "@/components/empleado/modal-incidencia-rapida";
 
 const CLAVE_UBICACION = "creativa.incluirUbicacion";
 
 /**
  * Botón «Nuevo» de la cabecera de Inicio y Agenda: mazo de cartas con las acciones de creación
- * de un empleado (Nuevo gasto y Nueva foto instalación con apertura directa de cámara).
+ * de un empleado: Nuevo gasto, Nueva foto instalación (abre la cámara) y Nueva incidencia
+ * (solo sobre sus puntos asignados).
  */
 export function BotonAccionRapida({ puntosActivos }: { puntosActivos: PuntoActivoAgenda[] }) {
   const [captura, setCaptura] = useState<CapturaFoto | null>(null);
   const [incluirUbicacion, setIncluirUbicacion] = useState(true);
+  const [incidenciaAbierta, setIncidenciaAbierta] = useState(false);
 
   const inputCamaraRef = useRef<HTMLInputElement>(null);
   const inputGaleriaRef = useRef<HTMLInputElement>(null);
@@ -110,7 +113,21 @@ export function BotonAccionRapida({ puntosActivos }: { puntosActivos: PuntoActiv
             alElegir: abrirCamara,
             deshabilitada: !hayPuntos,
           },
+          {
+            id: "incidencia",
+            titulo: "Nueva incidencia",
+            descripcion: hayPuntos ? "Avisar de un problema en un punto" : "No tienes puntos activos",
+            icono: "alerta",
+            alElegir: () => setIncidenciaAbierta(true),
+            deshabilitada: !hayPuntos,
+          },
         ]}
+      />
+
+      <ModalIncidenciaRapida
+        abierto={incidenciaAbierta}
+        puntosActivos={puntosActivos}
+        onCerrar={() => setIncidenciaAbierta(false)}
       />
 
       <ModalFotoRapida
