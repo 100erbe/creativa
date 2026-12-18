@@ -140,7 +140,7 @@ export function CabeceraEmpleado({
       {/* Barra inferior fija de navegación rápida para uso con el pulgar */}
       <nav
         aria-label="Navegación principal de campo"
-        className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto grid w-[94%] max-w-xl grid-cols-5 gap-esp1 rounded-2xl border border-borde-default/70 bg-fondo-superficie/90 p-esp1 shadow-elevado backdrop-blur-md"
+        className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto grid w-[calc(100%-3rem)] max-w-lg grid-cols-5 gap-esp1 rounded-[28px] border border-borde-default/70 bg-fondo-superficie/90 p-esp1 shadow-elevado backdrop-blur-md"
       >
         {ENLACES_BARRA.map((enlace) => {
           const activo =
@@ -154,7 +154,7 @@ export function CabeceraEmpleado({
               href={enlace.href}
               aria-current={activo ? "page" : undefined}
               className={cn(
-                "relative flex min-h-12 flex-col items-center justify-center gap-esp1 rounded-lg py-esp1 text-etiqueta transition-[background-color,color,transform] duration-rapida ease-suave active:scale-press",
+                "relative flex min-h-12 flex-col items-center justify-center gap-esp1 rounded-[22px] py-esp1 text-etiqueta transition-[background-color,color,transform] duration-rapida ease-suave active:scale-press",
                 activo
                   ? "bg-fondo-marca-sutil text-texto-marca"
                   : "text-texto-secundario hover:bg-fondo-sutil hover:text-texto-primario",
@@ -188,7 +188,7 @@ export function CabeceraEmpleado({
           aria-label="Más opciones del menú"
           aria-expanded={abierto}
           className={cn(
-            "relative flex min-h-12 flex-col items-center justify-center gap-esp1 rounded-lg py-esp1 text-etiqueta transition-[background-color,color,transform] duration-rapida ease-suave active:scale-press",
+            "relative flex min-h-12 flex-col items-center justify-center gap-esp1 rounded-[22px] py-esp1 text-etiqueta transition-[background-color,color,transform] duration-rapida ease-suave active:scale-press",
             abierto
               ? "bg-fondo-marca-sutil text-texto-marca"
               : "text-texto-secundario hover:bg-fondo-sutil hover:text-texto-primario",
