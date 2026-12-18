@@ -4,7 +4,6 @@ import { obtenerUsuarioActual } from "@/lib/supabase/usuario";
 import { lanzarSiError } from "@/lib/supabase/consulta";
 import { CabeceraPagina } from "@/components/ui/cabecera-pagina";
 import { SubtituloHoy } from "@/components/ui/subtitulo-hoy";
-import { AlertaDescartable } from "@/components/ui/alerta-descartable";
 import { TarjetaKpiDinamica, type SerieKpi } from "@/components/ui/tarjeta-kpi-dinamica";
 import { Tarjeta, CabeceraTarjeta } from "@/components/ui/tarjeta";
 import { Insignia } from "@/components/ui/insignia";
@@ -37,8 +36,9 @@ import { MESES } from "@/lib/margen-global";
 
 export const dynamic = "force-dynamic";
 
-// Resumen (diseño Figma "01 · Dashboard — vista completa"): cabecera, alerta de datos pendientes,
-// 4 tarjetas KPI dinámicas (Semana / Mes / Año, tooltip al pasar el ratón), Cobros y vencimientos +
+// Resumen (diseño Figma "01 · Dashboard — vista completa"): cabecera (sin aviso de datos pendientes: los
+// errores ya declarados llevan la marca «Incongruencia conocida» en cada documento), 4 tarjetas KPI
+// dinámicas (Semana / Mes / Año, tooltip al pasar el ratón), Cobros y vencimientos +
 // Tareas pendientes, Documentos recientes + Campañas. La antigüedad completa del saldo está en /admin/cobros.
 
 const DIAS_BORRADOR_ANTIGUO = 14;
@@ -259,26 +259,6 @@ export default async function PaginaPanel() {
         }
       />
 
-      {(nSinVenc > 0 || nPorRevisar > 0) && (
-        <AlertaDescartable
-          claveSesion="panel-datos-pendientes"
-          titulo="Hay datos pendientes de revisar"
-          descripcion={[
-            nSinVenc > 0 ? `${nSinVenc} factura${nSinVenc === 1 ? "" : "s"} sin vencimiento` : null,
-            nPorRevisar > 0
-              ? `${nPorRevisar} documento${nPorRevisar === 1 ? "" : "s"} importado${nPorRevisar === 1 ? "" : "s"} por validar`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(" y ")
-            .concat(".")}
-          accion={
-            <a href="#tareas-pendientes" className={clasesBoton("primario")}>
-              Ir a tareas
-            </a>
-          }
-        />
-      )}
 
       <div className="grid grid-cols-1 gap-esp4 sm:grid-cols-2 xl:grid-cols-4">
         <TarjetaKpiDinamica

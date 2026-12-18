@@ -44,6 +44,7 @@ const ESTADOS = [
 
 /** Pendientes de la importación y datos incompletos que conviene repasar. */
 const REVISION = [
+  { valor: "incongruencia", etiqueta: "Incongruencias conocidas" },
   { valor: "revisar", etiqueta: "Por revisar" },
   { valor: "sin_pdf", etiqueta: "Sin PDF" },
   { valor: "sin_vencimiento", etiqueta: "Facturas sin vencimiento" },
@@ -124,7 +125,7 @@ export default async function PaginaDocumentos({
   let consulta = supabase
     .from("documentos")
     .select(
-      "id, tipo, estado, numero_completo, fecha, valido_hasta, fecha_vencimiento, version, creado_en, total, revisar, sin_pdf, cliente_razon_social, clientes(razon_social)",
+      "id, tipo, estado, numero_completo, fecha, valido_hasta, fecha_vencimiento, version, creado_en, total, revisar, sin_pdf, incongruencia_conocida, cliente_razon_social, clientes(razon_social)",
       { count: "exact" },
     )
     .order("fecha", { ascending: false })
@@ -134,7 +135,8 @@ export default async function PaginaDocumentos({
   if (estado) consulta = consulta.eq("estado", estado as "borrador");
   if (condicionBusqueda) consulta = consulta.or(condicionBusqueda);
   if (clienteId) consulta = consulta.eq("cliente_id", clienteId);
-  if (revision === "revisar") consulta = consulta.eq("revisar", true);
+  if (revision === "incongruencia") consulta = consulta.eq("incongruencia_conocida", true);
+  else if (revision === "revisar") consulta = consulta.eq("revisar", true);
   else if (revision === "sin_pdf") consulta = consulta.eq("sin_pdf", true);
   else if (revision === "sin_vencimiento") {
     consulta = consulta.eq("tipo", "factura").neq("estado", "borrador").is("fecha_vencimiento", null);
@@ -153,12 +155,14 @@ export default async function PaginaDocumentos({
   const sinPdfs: { data: PdfSinAsignar[] } = { data: [] };
   const [
     { data: documentos, count, error: errorLista },
+    { count: nIncongruencia },
     { count: nRevisar },
     { count: nSinPdf },
     { count: nSinVencimiento },
     { data: pdfsSinAsignar },
   ] = await Promise.all([
     consulta,
+    supabase.from("documentos").select("id", { count: "exact", head: true }).eq("incongruencia_conocida", true),
     supabase.from("documentos").select("id", { count: "exact", head: true }).eq("revisar", true),
     supabase.from("documentos").select("id", { count: "exact", head: true }).eq("sin_pdf", true),
     supabase
@@ -173,6 +177,7 @@ export default async function PaginaDocumentos({
   ]);
   lanzarSiError({ error: errorLista });
   const conteoRevision: Record<string, number> = {
+    incongruencia: nIncongruencia ?? 0,
     revisar: nRevisar ?? 0,
     sin_pdf: nSinPdf ?? 0,
     sin_vencimiento: nSinVencimiento ?? 0,
@@ -387,6 +392,23 @@ export default async function PaginaDocumentos({
         chips={chips}
       />
 
+      {revision === "incongruencia" && (
+        <div className="flex flex-col gap-esp3 rounded-xl border border-borde-default bg-fondo-superficie px-esp4 py-esp3 sm:flex-row sm:items-center">
+          <p className="min-w-0 flex-1 text-xs text-texto-secundario">
+            Documentos ya emitidos y declarados con un error conocido que no se corrige. Cada uno explica el error en su
+            ficha. Descarga el listado completo para pasárselo al gestor.
+          </p>
+          <a
+            href="/admin/documentos/incongruencias"
+            className={clasesBoton("secundario", "s", "shrink-0")}
+            download
+          >
+            <Icono nombre="descargar" size={16} />
+            Descargar CSV
+          </a>
+        </div>
+      )}
+
       {(pdfsSinAsignar ?? []).length > 0 && (
         <details className="rounded-xl border border-borde-aviso bg-fondo-superficie px-esp4 py-esp3">
           <summary className="cursor-pointer text-sm font-semibold text-texto-primario">
@@ -552,6 +574,7 @@ export default async function PaginaDocumentos({
               const avisosFila: string[] = [];
               if (!es90) {
                 if (validezVencida(d.tipo, d.estado, d.valido_hasta)) avisosFila.push("Validez vencida");
+                if (d.incongruencia_conocida) avisosFila.push("Incongruencia conocida");
                 if (d.revisar) avisosFila.push("Por revisar");
                 if (
                   d.tipo === "factura" &&

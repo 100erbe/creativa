@@ -794,6 +794,8 @@ export type Database = {
           id: number
           importe_descuento: number
           importe_retencion: number
+          incongruencia_conocida: boolean
+          incongruencia_nota: string | null
           motivo_exencion: string | null
           motivo_rectificacion: string | null
           motivo_revision: string | null
@@ -862,6 +864,8 @@ export type Database = {
           id?: number
           importe_descuento?: number
           importe_retencion?: number
+          incongruencia_conocida?: boolean
+          incongruencia_nota?: string | null
           motivo_exencion?: string | null
           motivo_rectificacion?: string | null
           motivo_revision?: string | null
@@ -929,6 +933,8 @@ export type Database = {
           id?: number
           importe_descuento?: number
           importe_retencion?: number
+          incongruencia_conocida?: boolean
+          incongruencia_nota?: string | null
           motivo_exencion?: string | null
           motivo_rectificacion?: string | null
           motivo_revision?: string | null

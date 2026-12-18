@@ -37,6 +37,7 @@ import {
   ProveedorCondiciones,
   RevisionDocumento,
 } from "./controles";
+import { IncongruenciaDocumento } from "./incongruencia-documento";
 import { SelectorCampanaDocumento } from "./selector-campana";
 import { SelectorDesgloseFabInst } from "@/components/admin/selector-desglose-fab-inst";
 import { lanzarSiError } from "@/lib/supabase/consulta";
@@ -491,11 +492,19 @@ export default async function PaginaDocumento({
       }
     >
 
+      {doc.estado !== "borrador" && (
+        <IncongruenciaDocumento
+          documentoId={doc.id}
+          marcada={doc.incongruencia_conocida}
+          nota={doc.incongruencia_nota}
+        />
+      )}
+
       {(doc.revisar || doc.sin_pdf || doc.origen_datos || doc.archivo_origen) && (
         <RevisionDocumento
           documentoId={doc.id}
           revisar={doc.revisar}
-          motivo={doc.motivo_revision}
+          motivo={doc.incongruencia_conocida ? null : doc.motivo_revision}
           sinPdf={doc.sin_pdf}
           origen={doc.origen_datos}
           archivo={doc.archivo_origen}

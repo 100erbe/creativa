@@ -295,6 +295,43 @@ export const marcarRevisado = accion(async (documentoId: number) => {
   revalidatePath("/admin", "layout");
 });
 
+/**
+ * Marca (o actualiza la nota de) una incongruencia conocida en un documento emitido.
+ * Solo guarda la marca interna: no cambia importes ni datos fiscales y no sale en el PDF.
+ */
+export const guardarIncongruencia = accion(async (documentoId: number, nota: string) => {
+  await exigirAdmin();
+  const texto = nota.trim();
+  if (!texto) throw new Error("Explica en qué consiste la incongruencia.");
+  if (texto.length > 2000) throw new Error("La nota es demasiado larga (máximo 2.000 caracteres).");
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("documentos")
+    .update({ incongruencia_conocida: true, incongruencia_nota: texto, revisar: false })
+    .eq("id", documentoId)
+    .neq("estado", "borrador")
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) throw new Error("Solo se pueden marcar documentos emitidos.");
+
+  refrescar(documentoId);
+});
+
+/** Quita la marca de incongruencia conocida (la nota se borra). */
+export const quitarIncongruencia = accion(async (documentoId: number) => {
+  await exigirAdmin();
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("documentos")
+    .update({ incongruencia_conocida: false, incongruencia_nota: null })
+    .eq("id", documentoId);
+  if (error) throw new Error(error.message);
+
+  refrescar(documentoId);
+});
+
 // ---------------------------------------------------------------------
 //  Estado del presupuesto y condiciones del documento
 // ---------------------------------------------------------------------
