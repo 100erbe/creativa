@@ -326,7 +326,7 @@ export function BarraLateral({
       {!ocultarBarraInferior && (
         <nav
           aria-label="Navegación rápida móvil"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-esp1 border-t border-borde-default bg-fondo-superficie px-esp1 pt-esp1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden print:hidden"
+          className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto grid w-[94%] max-w-xl grid-cols-5 gap-esp1 rounded-2xl border border-borde-default/70 bg-fondo-superficie/90 p-esp1 shadow-elevado backdrop-blur-md md:hidden print:hidden"
         >
           {ACCESOS_MOVIL.map((item) => {
             const activo = pathname.startsWith(item.href);
@@ -344,7 +344,7 @@ export function BarraLateral({
                 )}
               >
                 <span className="relative">
-                  <Icono nombre={item.icono} size={20} className={activo ? "text-icono-marca" : "text-icono-default"} />
+                  <Icono nombre={item.icono} size={20} grueso={activo} className={activo ? "text-icono-marca" : "text-icono-default"} />
                   {conteo > 0 && (
                     <span
                       aria-label={`${conteo} vencidas 90+ días`}
@@ -370,7 +370,7 @@ export function BarraLateral({
                 : "text-texto-secundario hover:bg-fondo-sutil hover:text-texto-primario",
             )}
           >
-            <Icono nombre="menu" size={20} className={abierto ? "text-icono-marca" : "text-icono-default"} />
+            <Icono nombre="menu" size={20} grueso={abierto} className={abierto ? "text-icono-marca" : "text-icono-default"} />
             <span className="max-w-full truncate">Menú</span>
           </button>
         </nav>

@@ -140,7 +140,7 @@ export function CabeceraEmpleado({
       {/* Barra inferior fija de navegación rápida para uso con el pulgar */}
       <nav
         aria-label="Navegación principal de campo"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-esp1 border-t border-borde-default bg-fondo-superficie px-esp1 pt-esp1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
+        className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto grid w-[94%] max-w-xl grid-cols-5 gap-esp1 rounded-2xl border border-borde-default/70 bg-fondo-superficie/90 p-esp1 shadow-elevado backdrop-blur-md"
       >
         {ENLACES_BARRA.map((enlace) => {
           const activo =
@@ -164,6 +164,7 @@ export function CabeceraEmpleado({
                 <Icono
                   nombre={enlace.icono}
                   size={20}
+                  grueso={activo}
                   className={activo ? "text-icono-marca" : "text-icono-default"}
                 />
                 {conteo > 0 && (
@@ -193,7 +194,7 @@ export function CabeceraEmpleado({
               : "text-texto-secundario hover:bg-fondo-sutil hover:text-texto-primario",
           )}
         >
-          <Icono nombre="menu" size={20} className={abierto ? "text-icono-marca" : "text-icono-default"} />
+          <Icono nombre="menu" size={20} grueso={abierto} className={abierto ? "text-icono-marca" : "text-icono-default"} />
           <span className="max-w-full truncate">Menú</span>
         </button>
       </nav>
@@ -226,15 +227,8 @@ export function CabeceraEmpleado({
               </button>
             </div>
 
-            <Link
-              href="/app/gastos/nuevo"
-              className="flex min-h-11 items-center gap-esp3 rounded-lg bg-fondo-marca px-esp3 py-esp3 text-sm font-medium text-texto-sobre-marca transition-colors duration-rapida ease-suave hover:bg-fondo-marca-hover active:scale-press"
-            >
-              <Icono nombre="camara" size={20} />
-              Añadir gasto menor
-            </Link>
-
-            <nav aria-label="Menú completo" className="flex flex-col gap-esp1 pt-esp2">
+            {/* Crear (gasto, foto, incidencia) va en el botón «Nuevo» de Inicio y Agenda: aquí solo navegación. */}
+            <nav aria-label="Menú completo" className="flex flex-col gap-esp1">
               {ENLACES_CAJON.map((enlace) => {
                 const activo =
                   pathname.startsWith(enlace.href) ||
