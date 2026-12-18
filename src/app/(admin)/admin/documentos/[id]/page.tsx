@@ -17,6 +17,7 @@ import {
   cuentaCobroPorDefecto,
   esDocumentoEditable,
   faltaFormaPagoDocumento,
+  formaPagoPorDefecto,
   formatearIban,
   reglaVencimiento,
   resolverCuentaCobro,
@@ -69,7 +70,7 @@ export default async function PaginaDocumento({
   const resultados = await Promise.all([
     supabase
       .from("documentos")
-      .select("*, clientes(razon_social, nombre_comercial, numero_documento, direccion, codigo_postal, municipio, provincia, email_facturacion, dias_vencimiento, vencimiento_dia_mes, cuenta_cobro_id)")
+      .select("*, clientes(razon_social, nombre_comercial, numero_documento, direccion, codigo_postal, municipio, provincia, email_facturacion, dias_vencimiento, vencimiento_dia_mes, cuenta_cobro_id, forma_pago_id)")
       .eq("id", documentoId)
       .maybeSingle(),
     supabase
@@ -158,7 +159,7 @@ export default async function PaginaDocumento({
       : Promise.resolve({ data: [] }),
     esEditable
       ? Promise.all([
-          supabase.from("formas_pago").select("id, nombre, dias_vencimiento, plazos_dias").order("nombre"),
+          supabase.from("formas_pago").select("id, nombre, dias_vencimiento, plazos_dias, por_defecto, texto_factura").order("nombre"),
           supabase.from("empresa").select("vencimiento_defecto_dias, vencimiento_defecto_dia_mes").eq("id", 1).maybeSingle(),
         ])
       : Promise.resolve([{ data: [] }, { data: null }] as const),
@@ -302,7 +303,10 @@ export default async function PaginaDocumento({
         ? "Origen"
         : (ETIQUETA_TIPO[tipo] ?? tipo);
 
-  const faltaFormaPagoInicial = esBorrador && faltaFormaPagoDocumento(doc.tipo, doc.forma_pago_id);
+  // Un borrador sin forma de pago propone la de la ficha del cliente (o la por defecto) en «Condiciones».
+  const faltaFormaPagoInicial =
+    esBorrador &&
+    faltaFormaPagoDocumento(doc.tipo, doc.forma_pago_id ?? formaPagoPorDefecto(formasPago ?? [], cliente?.forma_pago_id));
   const todasCuentas = cuentasBancarias ?? [];
   const cuentasSeleccionables = todasCuentas.filter((c) => c.activa || c.id === doc.cuenta_cobro_id);
   const cuentaDefecto = cuentaCobroPorDefecto(todasCuentas, cliente?.cuenta_cobro_id);
@@ -747,6 +751,7 @@ export default async function PaginaDocumento({
                 documentoId={doc.id}
                 tipo={doc.tipo}
                 formasPago={[...(formasPago ?? [])]}
+                formaPagoSugerida={formaPagoPorDefecto(formasPago ?? [], cliente?.forma_pago_id)}
                 cuentas={cuentasSeleccionables}
                 cuentaDefecto={cuentaDefecto}
                 vencimientoCliente={reglaVencimiento(cliente?.dias_vencimiento, cliente?.vencimiento_dia_mes)}

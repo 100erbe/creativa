@@ -23,7 +23,7 @@ import {
   type TipoUbicacion,
 } from "@/lib/mapa/zonas";
 import { accion, desenvolver } from "@/lib/accion";
-import { cuentaCobroPorDefecto, esDocumentoEditable } from "@/lib/documentos";
+import { cuentaCobroPorDefecto, esDocumentoEditable, formaPagoPorDefecto } from "@/lib/documentos";
 import { guardarProducto } from "../../catalogo/acciones";
 
 type Alcance = Database["public"]["Enums"]["alcance_servicio"];
@@ -40,9 +40,12 @@ function refrescar(documentoId?: number) {
   if (documentoId) revalidatePath(`/admin/documentos/${documentoId}`);
 }
 
-/** Condiciones del cliente que el documento hereda (IVA, forma de pago, cuenta con fallback por defecto). */
+/**
+ * Condiciones del cliente que el documento hereda (IVA, forma de pago y cuenta).
+ * Forma de pago: la de la ficha del cliente o, si no tiene, la forma de pago por defecto.
+ */
 async function condicionesCliente(supabase: Awaited<ReturnType<typeof createClient>>, clienteId: number) {
-  const [{ data: c, error }, { data: cuentas }] = await Promise.all([
+  const [{ data: c, error }, { data: cuentas }, { data: formas }] = await Promise.all([
     supabase
       .from("clientes")
       .select("regimen_iva, motivo_exencion, forma_pago_id, cuenta_cobro_id")
@@ -54,13 +57,14 @@ async function condicionesCliente(supabase: Awaited<ReturnType<typeof createClie
       .eq("activa", true)
       .order("por_defecto", { ascending: false })
       .order("id"),
+    supabase.from("formas_pago").select("id, por_defecto"),
   ]);
   if (error || !c) throw new Error("No se ha encontrado el cliente.");
   const cuentaDefecto = cuentaCobroPorDefecto(cuentas ?? [], c.cuenta_cobro_id);
   return {
     regimen_iva: c.regimen_iva,
     motivo_exencion: c.motivo_exencion,
-    forma_pago_id: c.forma_pago_id,
+    forma_pago_id: formaPagoPorDefecto(formas ?? [], c.forma_pago_id),
     cuenta_cobro_id: cuentaDefecto?.id ?? c.cuenta_cobro_id,
   };
 }

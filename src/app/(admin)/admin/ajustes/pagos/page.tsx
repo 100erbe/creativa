@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function PaginaPagos() {
   const supabase = await createClient();
   const resultados = await Promise.all([
-    supabase.from("formas_pago").select("id, nombre, dias_vencimiento, texto_factura").order("nombre"),
+    supabase.from("formas_pago").select("id, nombre, dias_vencimiento, texto_factura, por_defecto").order("nombre"),
     supabase.from("cuentas_bancarias").select("id, banco, iban, por_defecto, activa").order("banco"),
     supabase.from("series").select("id, codigo, tipo, nombre, prefijo, digitos, sufijo_anual, por_defecto, activa").order("tipo"),
   ]);
@@ -37,7 +37,8 @@ export default async function PaginaPagos() {
         <div>
           <h2 className="text-titulo-panel text-texto-primario">Formas de pago</h2>
           <p className="text-xs text-texto-terciario">
-            El texto se imprime en el documento y los días fijan el vencimiento al emitir.
+            El texto se imprime en el documento y los días fijan el vencimiento al emitir. Los documentos
+            nuevos usan la forma de pago de la ficha del cliente o, si no tiene, la marcada por defecto.
           </p>
         </div>
         <FormasPago formas={formas ?? []} />

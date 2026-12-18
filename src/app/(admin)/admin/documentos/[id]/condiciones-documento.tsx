@@ -39,7 +39,12 @@ export const ContextoCondiciones = createContext<{
   setFaltaFormaPago: (falta: boolean) => void;
   enfocarFormaPago: () => void;
   registrarEnfoqueFormaPago: (fn: (() => void) | null) => void;
+  /** Forma de pago elegida ahora mismo en «Condiciones» (guardada o no), para recordarla al emitir. */
+  formaPagoElegida: FormaPagoElegida | null;
+  setFormaPagoElegida: (forma: FormaPagoElegida | null) => void;
 } | null>(null);
+
+export type FormaPagoElegida = { nombre: string; texto: string | null };
 
 export function ProveedorCondiciones({
   children,
@@ -50,6 +55,7 @@ export function ProveedorCondiciones({
 }) {
   const [guardarPendiente, setGuardarPendiente] = useState<GuardarPendiente>(null);
   const [faltaFormaPago, setFaltaFormaPago] = useState(faltaFormaPagoInicial);
+  const [formaPagoElegida, setFormaPagoElegida] = useState<FormaPagoElegida | null>(null);
   const enfoqueRef = useRef<(() => void) | null>(null);
   const registrar = useCallback((guardar: GuardarPendiente) => setGuardarPendiente(() => guardar), []);
   const registrarEnfoqueFormaPago = useCallback((fn: (() => void) | null) => {
@@ -67,6 +73,8 @@ export function ProveedorCondiciones({
         setFaltaFormaPago,
         enfocarFormaPago,
         registrarEnfoqueFormaPago,
+        formaPagoElegida,
+        setFormaPagoElegida,
       }}
     >
       {children}
@@ -176,6 +184,7 @@ export function CondicionesDocumento({
   tipo,
   inicial,
   formasPago,
+  formaPagoSugerida = null,
   cuentas = [],
   cuentaDefecto = null,
   vencimientoCliente = null,
@@ -195,7 +204,15 @@ export function CondicionesDocumento({
     descripcion: string | null;
     notasCliente: string | null;
   };
-  formasPago: { id: number; nombre: string; dias_vencimiento: number; plazos_dias: number[] }[];
+  formasPago: {
+    id: number;
+    nombre: string;
+    dias_vencimiento: number;
+    plazos_dias: number[];
+    texto_factura?: string | null;
+  }[];
+  /** Forma de la ficha del cliente (o la por defecto): se propone si una factura en borrador no tiene. */
+  formaPagoSugerida?: number | null;
   cuentas?: CuentaBancaria[];
   cuentaDefecto?: CuentaBancaria | null;
   vencimientoCliente?: ReglaVencimiento | null;
@@ -207,7 +224,10 @@ export function CondicionesDocumento({
   const [fechaVencimiento, setFechaVencimiento] = useState(inicial.fechaVencimiento ?? "");
   const [plazoDias, setPlazoDias] = useState<number | null>(inicial.plazoDias);
   const [validoHasta, setValidoHasta] = useState(inicial.validoHasta ?? "");
-  const [formaPagoId, setFormaPagoId] = useState(inicial.formaPagoId ? String(inicial.formaPagoId) : "");
+  const [formaPagoId, setFormaPagoId] = useState(() => {
+    const forma = inicial.formaPagoId ?? (requiereFormaPago(tipo) ? formaPagoSugerida : null);
+    return forma ? String(forma) : "";
+  });
   const [cuentaCobroId, setCuentaCobroId] = useState(inicial.cuentaCobroId ? String(inicial.cuentaCobroId) : "");
   const [retencion, setRetencion] = useState(String(inicial.retencionPct).replace(".", ","));
   const [campana, setCampana] = useState(inicial.campana ?? "");
@@ -277,6 +297,15 @@ export function CondicionesDocumento({
     setFaltaFormaPago(faltaFormaPago);
     return () => setFaltaFormaPago(false);
   }, [setFaltaFormaPago, faltaFormaPago]);
+
+  const setFormaPagoElegida = contexto?.setFormaPagoElegida;
+  const nombreFormaElegida = formaSeleccionada?.nombre ?? null;
+  const textoFormaElegida = formaSeleccionada?.texto_factura ?? null;
+  useEffect(() => {
+    if (!setFormaPagoElegida) return;
+    setFormaPagoElegida(nombreFormaElegida ? { nombre: nombreFormaElegida, texto: textoFormaElegida } : null);
+    return () => setFormaPagoElegida(null);
+  }, [setFormaPagoElegida, nombreFormaElegida, textoFormaElegida]);
 
   useEffect(() => {
     if (!registrarEnfoqueFormaPago) return;

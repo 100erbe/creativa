@@ -14,7 +14,10 @@ function refrescar() {
 }
 
 export const guardarFormaPago = accion(
-  async (id: number | null, d: { nombre: string; diasVencimiento: number; textoFactura: string }) => {
+  async (
+    id: number | null,
+    d: { nombre: string; diasVencimiento: number; textoFactura: string; porDefecto?: boolean },
+  ) => {
     await exigirAdmin();
     const nombre = d.nombre.trim();
     if (!nombre) throw new Error("Pon un nombre a la forma de pago.");
@@ -23,7 +26,19 @@ export const guardarFormaPago = accion(
     }
     const supabase = await createClient();
 
-    const fila = { nombre, dias_vencimiento: d.diasVencimiento, texto_factura: d.textoFactura.trim() || null };
+    // Solo puede haber una forma de pago por defecto: se quita de las demás antes de ponerla.
+    if (d.porDefecto) {
+      let quitar = supabase.from("formas_pago").update({ por_defecto: false }).eq("por_defecto", true);
+      if (id != null) quitar = quitar.neq("id", id);
+      const { error } = await quitar;
+      if (error) throw new Error(error.message);
+    }
+    const fila = {
+      nombre,
+      dias_vencimiento: d.diasVencimiento,
+      texto_factura: d.textoFactura.trim() || null,
+      ...(d.porDefecto !== undefined ? { por_defecto: d.porDefecto } : {}),
+    };
     const { error } = id == null
       ? await supabase.from("formas_pago").insert(fila)
       : await supabase.from("formas_pago").update(fila).eq("id", id);

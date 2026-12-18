@@ -5,6 +5,7 @@ import {
   esDocumentoEditable,
   etiquetaCuentaCobro,
   faltaFormaPagoDocumento,
+  formaPagoPorDefecto,
   formatearIban,
   requiereFormaPago,
   resolverCuentaCobro,
@@ -148,5 +149,26 @@ describe("edición in-place de documentos", () => {
     expect(esDocumentoEditable("factura", "cobrada")).toBe(false);
     expect(esDocumentoEditable("albaran", "emitido")).toBe(false);
     expect(esDocumentoEditable("rectificativa", "emitida")).toBe(false);
+  });
+});
+
+describe("formaPagoPorDefecto", () => {
+  const formas = [
+    { id: 1, por_defecto: false },
+    { id: 2, por_defecto: false },
+    { id: 5, por_defecto: true },
+  ];
+  it("usa la forma de pago de la ficha del cliente", () => {
+    expect(formaPagoPorDefecto(formas, 2)).toBe(2);
+  });
+  it("sin forma en la ficha, usa la marcada por defecto", () => {
+    expect(formaPagoPorDefecto(formas, null)).toBe(5);
+    expect(formaPagoPorDefecto(formas, undefined)).toBe(5);
+  });
+  it("ignora una forma del cliente que ya no existe", () => {
+    expect(formaPagoPorDefecto(formas, 99)).toBe(5);
+  });
+  it("sin forma por defecto ni del cliente, devuelve null", () => {
+    expect(formaPagoPorDefecto([{ id: 1 }], null)).toBeNull();
   });
 });

@@ -17,6 +17,7 @@ import {
   faltaFormaPagoDocumento,
   formatearIban,
   requiereFormaPago,
+  formaPagoPorDefecto,
   type CuentaBancaria,
 } from "@/lib/documentos";
 import { TIPOS_CLIENTE, TIPOS_DOCUMENTO_ID } from "@/lib/clientes";
@@ -43,6 +44,7 @@ type Cliente = {
 type FormaPagoOpcion = {
   id: number;
   nombre: string;
+  por_defecto?: boolean;
 };
 
 const TIPOS: { valor: TipoNuevoDocumento; descripcion: string }[] = [
@@ -85,7 +87,8 @@ export function PasoCliente({
   const clienteInicial = clientesIniciales.find((c) => c.id === (documento?.cliente_id ?? clienteInicialId)) ?? null;
   const [seleccionado, setSeleccionado] = useState<Cliente | null>(clienteInicial);
   const [formaPagoId, setFormaPagoId] = useState<string>(() => {
-    const inicial = documento?.forma_pago_id ?? clienteInicial?.forma_pago_id ?? null;
+    // Forma del borrador; si no tiene, la de la ficha del cliente o la forma por defecto.
+    const inicial = documento?.forma_pago_id ?? formaPagoPorDefecto(formasPago, clienteInicial?.forma_pago_id);
     return inicial ? String(inicial) : "";
   });
   const [cuentaCobroId, setCuentaCobroId] = useState<string>(() => {
@@ -105,7 +108,9 @@ export function PasoCliente({
 
   function elegir(c: Cliente) {
     setSeleccionado(c);
-    if (c.forma_pago_id) setFormaPagoId(String(c.forma_pago_id));
+    // Siempre la del cliente elegido (o la por defecto): no se arrastra la del cliente anterior.
+    const forma = formaPagoPorDefecto(formasPago, c.forma_pago_id);
+    setFormaPagoId(forma ? String(forma) : "");
     const cuenta = cuentaCobroPorDefecto(cuentas, c.cuenta_cobro_id);
     if (cuenta) setCuentaCobroId(String(cuenta.id));
     cerrar();
@@ -311,8 +316,7 @@ export function PasoCliente({
           razonInicial={busqueda}
           onCreado={(c) => {
             setClientes((prev) => [c, ...prev]);
-            setSeleccionado(c);
-            setBusqueda("");
+            elegir(c);
             setCreando(false);
           }}
         />
