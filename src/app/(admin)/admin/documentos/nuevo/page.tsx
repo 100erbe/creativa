@@ -32,7 +32,7 @@ export default async function PaginaNuevoDocumento({
     (
       await supabase
         .from("formas_pago")
-        .select("id, nombre")
+        .select("id, nombre, por_defecto")
         .order("nombre")
     ).data ?? [];
 

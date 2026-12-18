@@ -160,6 +160,18 @@ export function cuentaCobroPorDefecto(
 }
 
 /**
+ * Forma de pago que hereda un documento nuevo: la de la ficha del cliente si existe;
+ * si no, la marcada «por defecto» en Ajustes. Así el documento coincide con la ficha.
+ */
+export function formaPagoPorDefecto(
+  formas: readonly { id: number; por_defecto?: boolean | null }[],
+  clienteFormaId?: number | null,
+): number | null {
+  if (clienteFormaId != null && formas.some((f) => f.id === clienteFormaId)) return clienteFormaId;
+  return formas.find((f) => f.por_defecto)?.id ?? null;
+}
+
+/**
  * Resuelve banco e IBAN de un documento (borrador o emitido):
  * 1. Si el documento ya tiene `iban_cobro` congelado, lo respeta siempre.
  * 2. Si tiene `cuenta_cobro_id`, usa esa cuenta aunque hoy esté inactiva (conserva históricos).

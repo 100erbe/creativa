@@ -16,7 +16,7 @@ const etiqueta = "flex flex-col gap-1 text-xs font-medium text-texto-secundario"
 //  Formas de pago
 // ---------------------------------------------------------------------
 
-type Forma = { id: number; nombre: string; dias_vencimiento: number; texto_factura: string | null };
+type Forma = { id: number; nombre: string; dias_vencimiento: number; texto_factura: string | null; por_defecto: boolean };
 
 export function FormasPago({ formas: formasServidor }: { formas: Forma[] }) {
   const formas = useSinOcultos(formasServidor, (f) => `forma-pago:${f.id}`);
@@ -30,7 +30,10 @@ export function FormasPago({ formas: formasServidor }: { formas: Forma[] }) {
           ) : (
             <div key={f.id} className="flex items-start gap-esp3 py-esp3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-texto-primario">{f.nombre}</p>
+                <p className="text-sm font-medium text-texto-primario">
+                  {f.nombre}
+                  {f.por_defecto && <span className="ml-esp2 text-xs font-normal text-texto-exito">por defecto</span>}
+                </p>
                 <p className="text-xs text-texto-terciario">
                   Vence a {f.dias_vencimiento} día{f.dias_vencimiento === 1 ? "" : "s"}
                   {f.texto_factura ? ` · «${f.texto_factura}»` : ""}
@@ -61,6 +64,7 @@ function FormularioForma({ forma, onCerrar }: { forma?: Forma; onCerrar: () => v
   const [nombre, setNombre] = useState(forma?.nombre ?? "");
   const [dias, setDias] = useState(String(forma?.dias_vencimiento ?? 0));
   const [texto, setTexto] = useState(forma?.texto_factura ?? "");
+  const [porDefecto, setPorDefecto] = useState(forma?.por_defecto ?? false);
 
   return (
     <form
@@ -68,7 +72,12 @@ function FormularioForma({ forma, onCerrar }: { forma?: Forma; onCerrar: () => v
       onSubmit={(e) => {
         e.preventDefault();
         ejecutar(async () => {
-          await desenvolver(guardarFormaPago(forma?.id ?? null, { nombre, diasVencimiento: Number(dias), textoFactura: texto }));
+          await desenvolver(guardarFormaPago(forma?.id ?? null, {
+              nombre,
+              diasVencimiento: Number(dias),
+              textoFactura: texto,
+              porDefecto,
+            }));
           onCerrar();
         });
       }}
@@ -94,6 +103,10 @@ function FormularioForma({ forma, onCerrar }: { forma?: Forma; onCerrar: () => v
           placeholder="Ej. Pago por transferencia a 30 días"
           className={CAMPO}
         />
+      </label>
+      <label className="flex items-center gap-esp2 text-sm text-texto-primario">
+        <input type="checkbox" checked={porDefecto} onChange={(e) => setPorDefecto(e.target.checked)} />
+        Por defecto (para clientes sin forma de pago en su ficha)
       </label>
       {error && <p className="text-xs text-texto-peligro">{error}</p>}
       <div className="flex flex-wrap items-center gap-esp2">

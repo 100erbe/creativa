@@ -1244,6 +1244,7 @@ export type Database = {
           id: number
           nombre: string
           plazos_dias: number[]
+          por_defecto: boolean
           texto_factura: string | null
         }
         ComputedFields: never
@@ -1252,6 +1253,7 @@ export type Database = {
           id?: number
           nombre: string
           plazos_dias?: number[]
+          por_defecto?: boolean
           texto_factura?: string | null
         }
         Update: {
@@ -1259,6 +1261,7 @@ export type Database = {
           id?: number
           nombre?: string
           plazos_dias?: number[]
+          por_defecto?: boolean
           texto_factura?: string | null
         }
         Relationships: []

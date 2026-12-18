@@ -65,6 +65,7 @@ export function AccionesDocumento({
   const guardarCondiciones = condiciones?.guardarPendiente ?? null;
   const faltaFormaPago = condiciones?.faltaFormaPago ?? false;
   const enfocarFormaPago = condiciones?.enfocarFormaPago;
+  const formaPagoElegida = condiciones?.formaPagoElegida ?? null;
   const [fecha, setFecha] = useState(hoy());
   const [claveMotivo, setClaveMotivo] = useState("");
   const [detalleMotivo, setDetalleMotivo] = useState("");
@@ -192,6 +193,29 @@ export function AccionesDocumento({
                 <p className="text-xs font-semibold text-texto-aviso" role="alert">
                   {avisoEmision} Si querías anular la factura entera, cancela y corrige las líneas.
                 </p>
+              )}
+              {tipo === "factura" && formaPagoElegida && (
+                <div className="flex flex-col gap-1 rounded-md border border-borde-default bg-fondo-superficie px-esp3 py-esp2">
+                  <p className="text-xs text-texto-secundario">Forma de pago seleccionada</p>
+                  <p className="text-sm font-semibold text-texto-primario">{formaPagoElegida.nombre}</p>
+                  {formaPagoElegida.texto && (
+                    <p className="text-xs text-texto-terciario">
+                      En la factura: «{formaPagoElegida.texto.replace("{plazo}", "…")}»
+                    </p>
+                  )}
+                  {enfocarFormaPago && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmarEmision(false);
+                        enfocarFormaPago();
+                      }}
+                      className="w-fit text-xs font-medium text-texto-marca hover:underline"
+                    >
+                      Cambiar forma de pago
+                    </button>
+                  )}
+                </div>
               )}
               <p className="text-xs text-texto-primario">
                 Se le asignará su número definitivo y <strong>ya no podrá editarse</strong>.
