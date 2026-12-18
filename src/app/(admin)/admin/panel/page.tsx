@@ -28,6 +28,7 @@ import {
   type Periodo,
 } from "@/lib/series-panel";
 import { cn } from "@/lib/cn";
+import { BotonNuevoAdmin } from "@/components/admin/boton-nuevo";
 import { PanelCampanas, PanelDocumentosRecientes, type CampanaResumen, type DocumentoReciente } from "./paneles";
 import { TarjetaMargenMes } from "./tarjeta-margen-mes";
 import { agregarMargen } from "@/lib/margen";
@@ -252,10 +253,7 @@ export default async function PaginaPanel() {
         titulo={nombrePila ? `${saludo(ahora)}, ${nombrePila}` : "Resumen"}
         subtitulo={<SubtituloHoy prefijo="Resumen de hoy" fecha={hoy} />}
         acciones={
-          <Link href="/admin/documentos/nuevo" className={clasesBoton("primario", "m", "shrink-0")} aria-label="Nuevo documento">
-            <Icono nombre="mas" size={16} />
-            <span className="hidden sm:inline">Nuevo documento</span>
-          </Link>
+          <BotonNuevoAdmin />
         }
       />
 
