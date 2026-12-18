@@ -47,6 +47,7 @@ import { BloqueMargen } from "@/components/ui/bloque-margen";
 import { resumirMargen } from "@/lib/margen";
 import { expandirLineasDesglose, resumirMargenDesglosado } from "@/lib/desglose-fab-inst";
 import { FilaDescuentoGlobal } from "@/components/admin/fila-descuento-global";
+import { cuentaConectada } from "@/lib/gmail";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +136,8 @@ export default async function PaginaDocumento({
     [{ data: contactosFactura }, { data: empresa }],
     [{ data: estadoCobro }, { data: cobros }],
     { data: estadosRelacionados },
+    gmail,
+    { data: enviosEmail },
   ] = await Promise.all([
     doc.documento_origen_id
       ? supabase
@@ -190,6 +193,15 @@ export default async function PaginaDocumento({
           .select("id, numero_completo, total, pendiente")
           .in("id", relacionadas)
       : Promise.resolve({ data: [] }),
+    esBorrador ? Promise.resolve(null) : cuentaConectada(),
+    esBorrador
+      ? Promise.resolve({ data: [] })
+      : supabase
+          .from("envios_email")
+          .select("id, enviado_en, destinatarios, remitente")
+          .eq("documento_id", documentoId)
+          .order("enviado_en", { ascending: false })
+          .limit(10),
   ]);
 
   // Rectificativa en borrador: lo ya rectificado de la factura por otras rectificativas emitidas y lo que queda.
@@ -265,11 +277,15 @@ export default async function PaginaDocumento({
       [...(contactosFactura ?? []).map((c) => c.email), cliente?.email_facturacion].filter((e): e is string => !!e),
     ),
   ];
+  const asuntoEmail = `${etiquetaTipo} ${doc.numero_completo ?? ""}`.trim();
+  const cuerpoEmail = `Hola,\n\nTe adjunto ${doc.tipo === "factura" || doc.tipo === "rectificativa" ? "la" : "el"} ${etiquetaTipo.toLowerCase()} ${doc.numero_completo ?? ""} por importe de ${euros(Number(doc.total))}.\n\nUn saludo,\n${empresa?.nombre_comercial ?? ""}`;
   const mailto = esBorrador
     ? null
-    : `mailto:${destinatarios.join(",")}?subject=${encodeURIComponent(`${etiquetaTipo} ${doc.numero_completo ?? ""}`.trim())}&body=${encodeURIComponent(
-        `Hola,\n\nTe adjunto ${doc.tipo === "factura" || doc.tipo === "rectificativa" ? "la" : "el"} ${etiquetaTipo.toLowerCase()} ${doc.numero_completo ?? ""} por importe de ${euros(Number(doc.total))}.\n\nUn saludo,\n${empresa?.nombre_comercial ?? ""}`,
-      )}`;
+    : `mailto:${destinatarios.join(",")}?subject=${encodeURIComponent(asuntoEmail)}&body=${encodeURIComponent(cuerpoEmail)}`;
+  const email =
+    !esBorrador && doc.estado !== "anulado" && gmail
+      ? { gmail: gmail.email, destinatarios, asunto: asuntoEmail, cuerpo: cuerpoEmail }
+      : null;
   const nombreDocumento = `${etiquetaTipo} ${doc.numero_completo ?? "(borrador)"}`.trim();
   const compartir = {
     // Mismo nombre que el PDF descargado y que «Guardar como PDF» en la pantalla de impresión.
@@ -796,6 +812,7 @@ export default async function PaginaDocumento({
               mailto={mailto}
               compartir={compartir}
               hayDestinatario={destinatarios.length > 0}
+              email={email}
               facturaEnBorradorId={facturaEnBorradorId}
               versionEnBorradorId={versionEnBorradorId}
               vencido={vencido}
@@ -806,6 +823,19 @@ export default async function PaginaDocumento({
               }
               facturaImportada={doc.tipo === "factura" && !!doc.origen_datos}
             />
+            {(enviosEmail ?? []).length > 0 && (
+              <div className="flex flex-col gap-esp1 border-t border-borde-default pt-esp3">
+                <p className="text-xs font-medium text-texto-secundario">Enviado por email</p>
+                <ul className="flex flex-col gap-1">
+                  {(enviosEmail ?? []).map((e) => (
+                    <li key={e.id} className="text-xs text-texto-terciario">
+                      <span className="font-medium text-texto-primario">{fechaMedia(e.enviado_en)}</span> · a{" "}
+                      {e.destinatarios.join(", ")}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </Tarjeta>
 
           {cobrable && estadoCobro && (

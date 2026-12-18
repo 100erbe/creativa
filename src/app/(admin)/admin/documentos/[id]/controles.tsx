@@ -11,6 +11,7 @@ import { desenvolver } from "@/lib/accion";
 import { confirmar } from "@/components/ui/dialogos";
 import { useAccion } from "@/lib/use-accion";
 import { BotonCompartir } from "./boton-compartir";
+import { EnviarEmailDocumento } from "./enviar-email";
 import { hoy, ContextoCondiciones } from "./condiciones-documento";
 
 export {
@@ -34,6 +35,7 @@ export function AccionesDocumento({
   mailto,
   hayDestinatario,
   compartir,
+  email = null,
   facturaEnBorradorId = null,
   versionEnBorradorId = null,
   vencido = false,
@@ -49,6 +51,8 @@ export function AccionesDocumento({
   hayDestinatario: boolean;
   /** Datos para compartir el PDF. */
   compartir: { archivo: string; titulo: string; texto: string };
+  /** Envío desde Gmail con el PDF adjunto (solo con Gmail conectado y el documento emitido). */
+  email?: { gmail: string; destinatarios: string[]; asunto: string; cuerpo: string } | null;
   /** Factura en borrador creada desde este presupuesto/albarán (aún sin emitir). */
   facturaEnBorradorId?: number | null;
   /** Versión nueva de este presupuesto aún en borrador. */
@@ -108,7 +112,23 @@ export function AccionesDocumento({
 
       <BotonCompartir documentoId={documentoId} {...compartir} alCompartir={alEnviar} />
 
-      {mailto && (
+      {email && (
+        <div className="flex flex-col gap-1">
+          <EnviarEmailDocumento
+            documentoId={documentoId}
+            gmail={email.gmail}
+            destinatarios={email.destinatarios}
+            asunto={email.asunto}
+            cuerpo={email.cuerpo}
+            archivo={compartir.archivo}
+            titulo={compartir.titulo}
+            alEnviar={alEnviar}
+          />
+          <p className="text-xs text-texto-terciario">Sale desde {email.gmail} con el PDF ya adjunto.</p>
+        </div>
+      )}
+
+      {mailto && !email && (
         <div className="flex flex-col gap-1">
           <a
             href={mailto}
@@ -120,7 +140,7 @@ export function AccionesDocumento({
           </a>
           <p className="text-xs text-texto-terciario">
             {hayDestinatario
-              ? "Se abre tu correo con el mensaje preparado. Guarda antes el PDF (Imprimir / PDF) para adjuntarlo."
+              ? "Se abre tu correo con el mensaje preparado. Guarda antes el PDF (Imprimir / PDF) para adjuntarlo, o conecta Gmail en Ajustes → Gmail para enviarlo desde aquí con el PDF adjunto."
               : "El cliente no tiene email de facturación ni contacto que reciba facturas: añádelo en su ficha. Guarda antes el PDF para adjuntarlo."}
           </p>
         </div>

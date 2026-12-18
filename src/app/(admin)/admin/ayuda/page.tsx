@@ -47,12 +47,12 @@ const GUIAS: Guia[] = [
   {
     icono: "alerta",
     titulo: "Reclamar facturas impagadas",
-    resumen: "Se prepara un estado de cuenta en PDF y un borrador de correo en Gmail.",
+    resumen: "Se prepara un estado de cuenta en PDF y se envía desde Gmail con las facturas adjuntas.",
     pasos: [
       "En Cobros, «Clientes con más saldo» lleva al estado de cuenta de cada cliente.",
       "Revisa el estado de cuenta: una factura se considera vencida cuando ha pasado su fecha de vencimiento (si no la tiene, a los 30 días de su emisión).",
-      "En la ficha del cliente, pulsa «Reclamar impagadas»: se crea el borrador en Gmail con el estado de cuenta y las facturas adjuntas.",
-      "Revisa el borrador en Gmail y envíalo desde allí.",
+      "En la ficha del cliente, pulsa «Reclamar impagadas»: revisa destinatarios, asunto y mensaje, con el estado de cuenta y las facturas ya adjuntos.",
+      "Pulsa «Enviar ahora» para que salga desde tu Gmail, o «Crear borrador en Gmail» si prefieres retocarlo y enviarlo desde allí.",
     ],
     href: "/admin/clientes?con_deuda=1",
     enlace: "Clientes con deuda",

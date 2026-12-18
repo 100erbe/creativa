@@ -36,7 +36,7 @@ type Props = {
 
 /**
  * Botón «Reclamar impagadas» y su ventana:
- * - Canal Email (Gmail): prepara los PDF y crea un borrador con adjuntos en Gmail.
+ * - Canal Email (Gmail): prepara los PDF y los envía desde Gmail, o deja un borrador con adjuntos.
  * - Canal WhatsApp: genera un enlace seguro temporal (/r/<token>) con el estado de cuenta y los PDF,
  *   registra el aviso y abre la chat de WhatsApp (wa.me) con el mensaje ya preparado.
  */
@@ -53,7 +53,8 @@ export function ReclamarImpagadas(p: Props) {
   const [trabajando, setTrabajando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
-  const [hechoEmail, setHechoEmail] = useState<{ url: string; remitente: string } | null>(null);
+  const [hechoEmail, setHechoEmail] = useState<{ url: string; remitente: string; enviada: boolean } | null>(null);
+  const [modoEmail, setModoEmail] = useState<"enviar" | "borrador">("enviar");
   const [hechoWa, setHechoWa] = useState<{
     token: string;
     urlEnlace: string;
@@ -87,8 +88,9 @@ export function ReclamarImpagadas(p: Props) {
     setAbierto(true);
   }
 
-  async function crearEmail() {
+  async function crearEmail(enviar: boolean) {
     setError(null);
+    setModoEmail(enviar ? "enviar" : "borrador");
     const destinatarios = separarEmails(para);
     if (destinatarios.length === 0) {
       setError("Pon al menos un destinatario.");
@@ -117,12 +119,13 @@ export function ReclamarImpagadas(p: Props) {
           asunto,
           cuerpo,
           documentos: p.insolutas.map((f) => f.id),
+          enviar,
         }),
       );
       setHechoEmail(resultado);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se ha podido crear el borrador.");
+      setError(e instanceof Error ? e.message : enviar ? "No se ha podido enviar el email." : "No se ha podido crear el borrador.");
     } finally {
       setTrabajando(false);
     }
@@ -262,9 +265,13 @@ export function ReclamarImpagadas(p: Props) {
 
             {hechoEmail ? (
               <div className="animate-estado-entrar flex flex-col gap-esp3 rounded-md border border-borde-exito bg-fondo-exito-sutil px-esp4 py-esp4" role="status">
-                <p className="text-sm font-semibold text-texto-exito">Borrador creado en Gmail ({hechoEmail.remitente})</p>
+                <p className="text-sm font-semibold text-texto-exito">
+                  {hechoEmail.enviada ? `Email enviado desde ${hechoEmail.remitente}` : `Borrador creado en Gmail (${hechoEmail.remitente})`}
+                </p>
                 <p className="text-sm text-texto-primario">
-                  Ábrelo, revísalo y pulsa «Enviar» en Gmail. El estado de cuenta y las facturas ya van adjuntos.
+                  {hechoEmail.enviada
+                    ? "El cliente ya lo tiene con el estado de cuenta y las facturas adjuntos. Queda una copia en «Enviados» de Gmail."
+                    : "Ábrelo, revísalo y pulsa «Enviar» en Gmail. El estado de cuenta y las facturas ya van adjuntos."}
                 </p>
                 <div className="flex flex-wrap gap-esp2">
                   <a
@@ -274,7 +281,7 @@ export function ReclamarImpagadas(p: Props) {
                     className="inline-flex h-11 items-center justify-center gap-esp2 rounded-md bg-fondo-marca px-esp4 text-sm font-medium text-texto-sobre-marca hover:bg-fondo-marca-hover md:h-9"
                   >
                     <Icono nombre="enlace" size={16} />
-                    Abrir borrador en Gmail
+                    {hechoEmail.enviada ? "Ver en Gmail" : "Abrir borrador en Gmail"}
                   </a>
                   <Boton variante="secundario" onClick={() => setAbierto(false)}>
                     Cerrar
@@ -345,7 +352,7 @@ export function ReclamarImpagadas(p: Props) {
               <>
                 {!p.gmail && (
                   <p className="rounded-md border border-borde-aviso bg-fondo-aviso-sutil px-esp3 py-esp2 text-sm text-texto-primario">
-                    Para crear el borrador por email hay que conectar antes la cuenta de Gmail en{" "}
+                    Para enviar la reclamación por email hay que conectar antes la cuenta de Gmail en{" "}
                     <Link href="/admin/ajustes/gmail" className="font-medium text-texto-marca hover:underline">
                       Ajustes → Gmail
                     </Link>
@@ -376,7 +383,9 @@ export function ReclamarImpagadas(p: Props) {
                     rows={10}
                     className="rounded-lg border border-borde-campo bg-fondo-superficie px-esp3 py-esp2 text-sm text-texto-primario outline-none focus:border-borde-foco focus:ring-2 focus:ring-borde-foco/20"
                   />
-                  <p className="text-xs text-texto-terciario">Podrás cambiarlo también en Gmail antes de enviarlo.</p>
+                  <p className="text-xs text-texto-terciario">
+                    «Enviar ahora» lo manda tal cual desde tu Gmail. Si prefieres retocarlo allí, crea un borrador.
+                  </p>
                 </div>
 
                 <div className="flex flex-col gap-esp2">
@@ -429,13 +438,20 @@ export function ReclamarImpagadas(p: Props) {
                   <Boton variante="secundario" disabled={trabajando} onClick={() => setAbierto(false)}>
                     Cancelar
                   </Boton>
-                  <Boton onClick={crearEmail} disabled={trabajando || !p.gmail}>
-                    <Icono nombre="enviar" size={16} />
-                    {trabajando
+                  <Boton variante="secundario" onClick={() => crearEmail(false)} disabled={trabajando || !p.gmail}>
+                    {trabajando && modoEmail === "borrador"
                       ? listos < archivos.length
                         ? `Preparando PDF ${Math.min(listos + 1, archivos.length)}/${archivos.length}…`
                         : "Creando borrador…"
                       : "Crear borrador en Gmail"}
+                  </Boton>
+                  <Boton onClick={() => crearEmail(true)} disabled={trabajando || !p.gmail}>
+                    <Icono nombre="enviar" size={16} />
+                    {trabajando && modoEmail === "enviar"
+                      ? listos < archivos.length
+                        ? `Preparando PDF ${Math.min(listos + 1, archivos.length)}/${archivos.length}…`
+                        : "Enviando…"
+                      : "Enviar ahora"}
                   </Boton>
                 </div>
               </>

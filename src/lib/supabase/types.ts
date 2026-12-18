@@ -1244,6 +1244,68 @@ export type Database = {
           },
         ]
       }
+      envios_email: {
+        Row: {
+          adjuntos: string[]
+          asunto: string
+          cliente_id: number | null
+          destinatarios: string[]
+          documento_id: number | null
+          enviado_en: string
+          enviado_por: string | null
+          gmail_mensaje_id: string | null
+          id: number
+          remitente: string
+        }
+        ComputedFields: never
+        Insert: {
+          adjuntos?: string[]
+          asunto: string
+          cliente_id?: number | null
+          destinatarios?: string[]
+          documento_id?: number | null
+          enviado_en?: string
+          enviado_por?: string | null
+          gmail_mensaje_id?: string | null
+          id?: number
+          remitente: string
+        }
+        Update: {
+          adjuntos?: string[]
+          asunto?: string
+          cliente_id?: number | null
+          destinatarios?: string[]
+          documento_id?: number | null
+          enviado_en?: string
+          enviado_por?: string | null
+          gmail_mensaje_id?: string | null
+          id?: number
+          remitente?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "envios_email_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "envios_email_documento_id_fkey"
+            columns: ["documento_id"]
+            isOneToOne: false
+            referencedRelation: "documentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "envios_email_enviado_por_fkey"
+            columns: ["enviado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       formas_pago: {
         Row: {
           dias_vencimiento: number
@@ -2112,6 +2174,7 @@ export type Database = {
           destinatarios: string[]
           documentos: number[]
           enlace_id: number | null
+          enviada: boolean
           gmail_borrador_id: string | null
           gmail_mensaje_id: string | null
           id: number
@@ -2128,6 +2191,7 @@ export type Database = {
           destinatarios?: string[]
           documentos: number[]
           enlace_id?: number | null
+          enviada?: boolean
           gmail_borrador_id?: string | null
           gmail_mensaje_id?: string | null
           id?: number
@@ -2143,6 +2207,7 @@ export type Database = {
           destinatarios?: string[]
           documentos?: number[]
           enlace_id?: number | null
+          enviada?: boolean
           gmail_borrador_id?: string | null
           gmail_mensaje_id?: string | null
           id?: number
