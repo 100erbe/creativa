@@ -449,7 +449,12 @@ export function AccionesDocumento({
                     modoRectificacion!,
                   ),
                 );
-                router.push(`/admin/documentos/${nuevo}`);
+                // Abono parcial: el trabajo es ajustar las líneas, así que se abre directamente «Editar líneas».
+                router.push(
+                  modoRectificacion === "diferencias"
+                    ? `/admin/documentos/nuevo?documento=${nuevo}`
+                    : `/admin/documentos/${nuevo}`,
+                );
               })
             }
           >
