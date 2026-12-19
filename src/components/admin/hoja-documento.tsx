@@ -97,6 +97,8 @@ export type DatosHoja = {
   regimenIva: string;
   motivoExencion: string | null;
   pago: { texto: string | null; banco: string | null; iban: string | null };
+  /** Abonos: cómo se devuelve el importe al cliente (compensación o reembolso). */
+  liquidacion?: string | null;
   notasCliente: string | null;
   /** Sello «PAGADA» (solo facturas cobradas por completo, y solo si se pide). */
   pagada?: { fecha: string | null; metodo: string | null } | null;
@@ -419,6 +421,14 @@ export function HojaDocumento({ d }: { d: DatosHoja }) {
                 )}
               </div>
             )}
+          </section>
+        )}
+
+        {/* Abono: cómo se devuelve el importe (en vez de forma de pago y datos bancarios) */}
+        {d.tipo === "rectificativa" && d.liquidacion && (
+          <section className="mt-[5mm] bg-documento-fondo px-[4mm] py-[2.5mm] [break-inside:avoid]">
+            <Etiqueta>Liquidación del abono</Etiqueta>
+            <p className="font-semibold">{d.liquidacion}</p>
           </section>
         )}
 

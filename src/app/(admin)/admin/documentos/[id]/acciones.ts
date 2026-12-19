@@ -7,10 +7,12 @@ import {
   ETIQUETA_CAUSA_RECTIFICACION,
   METODOS_COBRO,
   esDocumentoEditable,
+  esLiquidacionAbono,
   esModoRectificacion,
   sumarDias,
   textoFormaPago,
   type CausaRectificacion,
+  type LiquidacionAbono,
   type MetodoCobro,
   type ModoRectificacion,
 } from "@/lib/documentos";
@@ -383,6 +385,11 @@ export type DatosCabecera = {
   campana: string;
   descripcion: string;
   notasCliente: string;
+  /**
+   * Solo abonos (rectificativas en negativo): compensación o reembolso en vez de forma de pago.
+   * Con reembolso, fechaVencimiento es la fecha prevista del reembolso.
+   */
+  liquidacionAbono?: LiquidacionAbono | null;
 };
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -439,6 +446,30 @@ export const guardarCabecera = accion(async (documentoId: number, d: DatosCabece
   }
   if (d.validoHasta && d.validoHasta < doc.fecha) {
     throw new Error("«Válido hasta» no puede ser anterior a la fecha del documento.");
+  }
+
+  // Abono: no hay forma de pago ni cuenta de cobro, sino compensación o reembolso.
+  if (d.liquidacionAbono != null) {
+    if (doc.tipo !== "rectificativa") throw new Error("Solo las rectificativas tienen compensación o reembolso.");
+    if (!esLiquidacionAbono(d.liquidacionAbono)) throw new Error("Elige compensación o reembolso.");
+    const { error } = await supabase
+      .from("documentos")
+      .update({
+        liquidacion_abono: d.liquidacionAbono,
+        fecha_vencimiento: d.liquidacionAbono === "reembolso" ? d.fechaVencimiento || null : null,
+        plazo_dias: null,
+        forma_pago_id: null,
+        texto_forma_pago: null,
+        cuenta_cobro_id: null,
+        retencion_pct: d.retencionPct,
+        campana: d.campana.trim() || null,
+        descripcion: d.descripcion.trim() || null,
+        notas_cliente: d.notasCliente.trim() || null,
+      })
+      .eq("id", documentoId);
+    if (error) throw new Error(error.message);
+    refrescar(documentoId);
+    return;
   }
 
   let textoFormaPagoFinal: string | null = null;

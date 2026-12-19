@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { crearClienteAdmin } from "@/lib/supabase/admin";
 import { HojaDocumento, type DatosHoja } from "@/components/admin/hoja-documento";
 import { componerDireccionEnLineas } from "@/lib/direccion";
-import { resolverCuentaCobro } from "@/lib/documentos";
+import { esAbono, esLiquidacionAbono, resolverCuentaCobro, textoLiquidacionAbono } from "@/lib/documentos";
 import { etiquetaDocumentoIdentidad, LOGO_IMPRESION_PRINCIPAL, LOGO_IMPRESION_SECUNDARIO } from "@/lib/documento-impresion";
 
 export const dynamic = "force-dynamic";
@@ -150,6 +150,14 @@ export default async function PaginaDocumentoReclamacionPublica({
     regimenIva: doc.regimen_iva,
     motivoExencion: doc.motivo_exencion,
     pago: { texto: doc.texto_forma_pago, banco: cuentaPago.banco, iban: cuentaPago.iban },
+    liquidacion:
+      esLiquidacionAbono(doc.liquidacion_abono) && esAbono(doc.tipo, doc.total)
+        ? textoLiquidacionAbono(
+            doc.liquidacion_abono,
+            origen?.numero_completo,
+            doc.liquidacion_abono === "reembolso" ? doc.fecha_vencimiento : null,
+          )
+        : null,
     notasCliente: doc.notas_cliente,
     pagada: null,
   };

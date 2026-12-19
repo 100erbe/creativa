@@ -7,6 +7,7 @@ import { Icono } from "@/components/ui/iconos";
 import { BotonSalirBorrador } from "@/components/admin/boton-salir-borrador";
 import { cn } from "@/lib/cn";
 import {
+  LIQUIDACIONES_ABONO,
   admiteCuentaCobro,
   etiquetaCuentaCobro,
   etiquetaReglaVencimiento,
@@ -14,7 +15,9 @@ import {
   formatearIban,
   requiereFormaPago,
   resolverVencimientoDefecto,
+  textoLiquidacionAbono,
   type CuentaBancaria,
+  type LiquidacionAbono,
   type ReglaVencimiento,
 } from "@/lib/documentos";
 import { guardarCabecera } from "./acciones";
@@ -189,6 +192,7 @@ export function CondicionesDocumento({
   cuentaDefecto = null,
   vencimientoCliente = null,
   vencimientoGeneral = { dias: 30 },
+  abono = null,
 }: {
   documentoId: number;
   tipo: string;
@@ -203,6 +207,7 @@ export function CondicionesDocumento({
     campana: string | null;
     descripcion: string | null;
     notasCliente: string | null;
+    liquidacionAbono?: LiquidacionAbono | null;
   };
   formasPago: {
     id: number;
@@ -218,6 +223,8 @@ export function CondicionesDocumento({
   cuentaDefecto?: CuentaBancaria | null;
   vencimientoCliente?: ReglaVencimiento | null;
   vencimientoGeneral?: ReglaVencimiento;
+  /** Rectificativa en negativo: en vez de forma de pago se elige compensación o reembolso. */
+  abono?: { facturaRectificada: string | null } | null;
 }) {
   const { router, pendiente, error, ejecutar } = useAccion();
   const refFormaPago = useRef<HTMLSelectElement>(null);
@@ -234,6 +241,7 @@ export function CondicionesDocumento({
   const [campana, setCampana] = useState(inicial.campana ?? "");
   const [descripcion, setDescripcion] = useState(inicial.descripcion ?? "");
   const [notas, setNotas] = useState(inicial.notasCliente ?? "");
+  const [liquidacion, setLiquidacion] = useState<LiquidacionAbono>(inicial.liquidacionAbono ?? "compensacion");
 
   const num = (v: string) => (v.trim() === "" ? 0 : Number(v.replace(",", ".")));
   const area =
@@ -269,6 +277,7 @@ export function CondicionesDocumento({
     campana,
     descripcion,
     notasCliente: notas,
+    ...(abono ? { liquidacionAbono: liquidacion } : {}),
   };
   // ¿Hay algo cambiado respecto a lo guardado? (un número mal escrito cuenta como cambio: al guardar dará error)
   const sinCambios =
@@ -280,7 +289,8 @@ export function CondicionesDocumento({
     datos.retencionPct === inicial.retencionPct &&
     datos.campana.trim() === (inicial.campana ?? "") &&
     datos.descripcion.trim() === (inicial.descripcion ?? "") &&
-    datos.notasCliente.trim() === (inicial.notasCliente ?? "");
+    datos.notasCliente.trim() === (inicial.notasCliente ?? "") &&
+    (!abono || liquidacion === inicial.liquidacionAbono);
   const claveDatos = JSON.stringify(datos);
 
   // Se avisa a «Emitir» de que hay cambios por guardar y de si falta la forma de pago.
@@ -333,86 +343,131 @@ export function CondicionesDocumento({
         });
       }}
     >
-      <label className={etiqueta}>
-        <span>Forma de pago{pideFormaPago ? " *" : ""}</span>
-        <select
-          ref={refFormaPago}
-          id="forma-pago-documento"
-          value={formaPagoId}
-          aria-invalid={faltaFormaPago || undefined}
-          onChange={(e) => {
-            setFormaPagoId(e.target.value);
-            setPlazoDias(null);
-          }}
-          className={cn(CAMPO, faltaFormaPago && "bg-fondo-aviso-sutil ring-2 ring-borde-aviso")}
-        >
-          {pideFormaPago ? (
-            <option value="" disabled>
-              Elige una forma de pago…
-            </option>
-          ) : (
-            <option value="">Sin especificar</option>
-          )}
-          {formasPago.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.nombre}
-            </option>
+      {abono ? (
+        <fieldset className="flex flex-col gap-esp2">
+          <legend className="mb-1 text-xs font-medium text-texto-secundario">Cómo se devuelve el abono al cliente</legend>
+          {LIQUIDACIONES_ABONO.map((l) => (
+            <label key={l.clave} className="flex items-start gap-esp2 text-sm text-texto-primario">
+              <input
+                type="radio"
+                name="liquidacion-abono"
+                value={l.clave}
+                checked={liquidacion === l.clave}
+                onChange={() => setLiquidacion(l.clave)}
+                className="mt-1"
+              />
+              <span>
+                {l.texto}
+                <span className="block text-xs text-texto-terciario">{l.ayuda}</span>
+              </span>
+            </label>
           ))}
-        </select>
-        {faltaFormaPago && (
-          <span role="alert" className="text-xs font-medium text-texto-aviso">
-            {formasPago.length === 0 ? (
-              <>
-                No hay formas de pago configuradas.{" "}
-                <Link href="/admin/ajustes/pagos" className="text-texto-marca hover:underline">
-                  Añade una en Ajustes
-                </Link>
-                .
-              </>
-            ) : (
-              "Obligatorio antes de emitir la factura."
+          <p className="text-xs text-texto-terciario">
+            En el documento: «
+            {textoLiquidacionAbono(
+              liquidacion,
+              abono.facturaRectificada,
+              liquidacion === "reembolso" ? fechaVencimiento : null,
             )}
-          </span>
-        )}
-        {faltaFormaPago && inicial.textoFormaPago && (
-          <span className="text-xs font-normal text-texto-terciario">
-            Texto anterior: «{inicial.textoFormaPago}».
-          </span>
-        )}
-      </label>
-      {muestraCuentaCobro && (
-        <label className={etiqueta}>
-          <span>Cuenta de cobro (IBAN)</span>
-          <select
-            id="cuenta-cobro-documento"
-            value={cuentaCobroId}
-            onChange={(e) => setCuentaCobroId(e.target.value)}
-            className={CAMPO}
-          >
-            <option value="">
-              {cuentaDefecto ? `Por defecto (${etiquetaCuentaCobro(cuentaDefecto)})` : "Sin especificar"}
-            </option>
-            {cuentas.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.banco} · {formatearIban(c.iban)}
-                {c.por_defecto ? " (por defecto)" : ""}
-                {!c.activa ? " (inactiva)" : ""}
-              </option>
-            ))}
-          </select>
-          {cuentas.every((c) => !c.activa) && (
-            <span className="text-xs font-normal text-texto-terciario">
-              No hay cuentas bancarias activas.{" "}
-              <Link href="/admin/ajustes/pagos" className="text-texto-marca hover:underline">
-                Añade una en Ajustes
-              </Link>
-              .
-            </span>
+            ».
+          </p>
+        </fieldset>
+      ) : (
+        <>
+          <label className={etiqueta}>
+            <span>Forma de pago{pideFormaPago ? " *" : ""}</span>
+            <select
+              ref={refFormaPago}
+              id="forma-pago-documento"
+              value={formaPagoId}
+              aria-invalid={faltaFormaPago || undefined}
+              onChange={(e) => {
+                setFormaPagoId(e.target.value);
+                setPlazoDias(null);
+              }}
+              className={cn(CAMPO, faltaFormaPago && "bg-fondo-aviso-sutil ring-2 ring-borde-aviso")}
+            >
+              {pideFormaPago ? (
+                <option value="" disabled>
+                  Elige una forma de pago…
+                </option>
+              ) : (
+                <option value="">Sin especificar</option>
+              )}
+              {formasPago.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.nombre}
+                </option>
+              ))}
+            </select>
+            {faltaFormaPago && (
+              <span role="alert" className="text-xs font-medium text-texto-aviso">
+                {formasPago.length === 0 ? (
+                  <>
+                    No hay formas de pago configuradas.{" "}
+                    <Link href="/admin/ajustes/pagos" className="text-texto-marca hover:underline">
+                      Añade una en Ajustes
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  "Obligatorio antes de emitir la factura."
+                )}
+              </span>
+            )}
+            {faltaFormaPago && inicial.textoFormaPago && (
+              <span className="text-xs font-normal text-texto-terciario">
+                Texto anterior: «{inicial.textoFormaPago}».
+              </span>
+            )}
+          </label>
+          {muestraCuentaCobro && (
+            <label className={etiqueta}>
+              <span>Cuenta de cobro (IBAN)</span>
+              <select
+                id="cuenta-cobro-documento"
+                value={cuentaCobroId}
+                onChange={(e) => setCuentaCobroId(e.target.value)}
+                className={CAMPO}
+              >
+                <option value="">
+                  {cuentaDefecto ? `Por defecto (${etiquetaCuentaCobro(cuentaDefecto)})` : "Sin especificar"}
+                </option>
+                {cuentas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.banco} · {formatearIban(c.iban)}
+                    {c.por_defecto ? " (por defecto)" : ""}
+                    {!c.activa ? " (inactiva)" : ""}
+                  </option>
+                ))}
+              </select>
+              {cuentas.every((c) => !c.activa) && (
+                <span className="text-xs font-normal text-texto-terciario">
+                  No hay cuentas bancarias activas.{" "}
+                  <Link href="/admin/ajustes/pagos" className="text-texto-marca hover:underline">
+                    Añade una en Ajustes
+                  </Link>
+                  .
+                </span>
+              )}
+            </label>
           )}
-        </label>
+        </>
       )}
       <div className="grid grid-cols-2 gap-esp3">
-        {esPresupuesto ? (
+        {abono ? (
+          liquidacion === "reembolso" ? (
+            <label className={etiqueta}>
+              Fecha prevista del reembolso
+              <input
+                type="date"
+                value={fechaVencimiento}
+                onChange={(e) => setFechaVencimiento(e.target.value)}
+                className={CAMPO}
+              />
+            </label>
+          ) : null
+        ) : esPresupuesto ? (
           <label className={etiqueta}>
             Válido hasta
             <input type="date" value={validoHasta} onChange={(e) => setValidoHasta(e.target.value)} className={CAMPO} />
@@ -431,24 +486,26 @@ export function CondicionesDocumento({
             />
           </label>
         )}
-        <div className="flex items-end pb-1">
-          {plazosForma.length > 0 ? (
-            <PlazosRapidos
-              plazos={plazosForma}
-              elegido={plazoDias}
-              alElegir={(dias) => {
-                setPlazoDias(dias);
-                if (dias) setFechaVencimiento("");
-              }}
-            />
-          ) : esPresupuesto ? (
-            <span className="pb-1 text-xs text-texto-terciario">Vacío = se calcula al emitir.</span>
-          ) : (
-            <span className="pb-1 text-xs text-texto-terciario">
-              Vacío = {etiquetaReglaVencimiento(defectoVencimiento.regla).toLowerCase()} ({textoOrigenVencimiento}).
-            </span>
-          )}
-        </div>
+        {!abono && (
+          <div className="flex items-end pb-1">
+            {plazosForma.length > 0 ? (
+              <PlazosRapidos
+                plazos={plazosForma}
+                elegido={plazoDias}
+                alElegir={(dias) => {
+                  setPlazoDias(dias);
+                  if (dias) setFechaVencimiento("");
+                }}
+              />
+            ) : esPresupuesto ? (
+              <span className="pb-1 text-xs text-texto-terciario">Vacío = se calcula al emitir.</span>
+            ) : (
+              <span className="pb-1 text-xs text-texto-terciario">
+                Vacío = {etiquetaReglaVencimiento(defectoVencimiento.regla).toLowerCase()} ({textoOrigenVencimiento}).
+              </span>
+            )}
+          </div>
+        )}
         <label className={etiqueta}>
           Retención IRPF (%)
           <input value={retencion} onChange={(e) => setRetencion(e.target.value)} inputMode="decimal" className={CAMPO} />

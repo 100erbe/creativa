@@ -3,7 +3,10 @@ import {
   MODOS_RECTIFICACION,
   MOTIVOS_RECTIFICACION,
   avisoBorradorRectificativa,
+  esAbono,
+  esLiquidacionAbono,
   esModoRectificacion,
+  textoLiquidacionAbono,
 } from "@/lib/documentos";
 
 describe("modo de la rectificativa según el motivo", () => {
@@ -52,5 +55,34 @@ describe("aviso del borrador de una rectificativa", () => {
   it("solo datos: avisa si las líneas tienen importe", () => {
     expect(avisoBorradorRectificativa("datos", 0, 121)).toBeNull();
     expect(avisoBorradorRectificativa("datos", -10, 121)).toBe("tiene_importe");
+  });
+});
+
+describe("liquidación de un abono", () => {
+  it("solo las rectificativas en negativo son abonos", () => {
+    expect(esAbono("rectificativa", -10)).toBe(true);
+    expect(esAbono("rectificativa", "-0.01")).toBe(true);
+    expect(esAbono("rectificativa", 0)).toBe(false);
+    expect(esAbono("rectificativa", 24.2)).toBe(false);
+    expect(esAbono("factura", -10)).toBe(false);
+  });
+
+  it("texto de compensación con la factura rectificada", () => {
+    expect(textoLiquidacionAbono("compensacion", "FAC-0116/26")).toBe(
+      "Compensación con la factura FAC-0116/26 o con las próximas facturas",
+    );
+    expect(textoLiquidacionAbono("compensacion", null)).toBe("Compensación con las próximas facturas");
+  });
+
+  it("texto de reembolso con o sin fecha", () => {
+    expect(textoLiquidacionAbono("reembolso", "FAC-1/26", "2026-12-31")).toBe(
+      "Reembolso por transferencia antes del 31/12/2026",
+    );
+    expect(textoLiquidacionAbono("reembolso", "FAC-1/26", null)).toBe("Reembolso por transferencia");
+  });
+
+  it("valida las claves", () => {
+    expect(esLiquidacionAbono("compensacion")).toBe(true);
+    expect(esLiquidacionAbono("transferencia")).toBe(false);
   });
 });
