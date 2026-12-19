@@ -1,4 +1,4 @@
-import { cabecerasOSM } from "@/lib/mapa/osm";
+import { cabecerasOSM } from "./osm";
 export type TipoUbicacion = "punto" | "radio" | "poligono";
 
 export type GeometriaZona =

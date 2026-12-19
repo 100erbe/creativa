@@ -98,10 +98,50 @@ async function guardarCache(clave: string, distritos: DistritoOSM[]): Promise<vo
 }
 
 /**
- * Distritos de una caja ya ajustada a la cuadrícula: primero la caché, luego Overpass.
+ * Si el centro de la vista cae en una ciudad precargada (scripts/importar-distritos.ts),
+ * devuelve sus distritos que tocan la caja. null si no hay precarga para esta zona.
+ */
+async function leerPrecargados(caja: BBox): Promise<DistritoOSM[] | null> {
+  const admin = crearClienteAdmin();
+  if (!admin) return null;
+  const lat = (caja.sur + caja.norte) / 2;
+  const lng = (caja.oeste + caja.este) / 2;
+  const { data: zonas, error } = await admin
+    .from("zonas_distritos_precargadas")
+    .select("ciudad")
+    .lte("sur", lat)
+    .gte("norte", lat)
+    .lte("oeste", lng)
+    .gte("este", lng);
+  if (error || !zonas?.length) return null;
+
+  const { data, error: e2 } = await admin
+    .from("distritos_osm")
+    .select("id, nombre, detalle, centro_lat, centro_lng, geometria")
+    .lte("sur", caja.norte)
+    .gte("norte", caja.sur)
+    .lte("oeste", caja.este)
+    .gte("este", caja.oeste)
+    .limit(2000);
+  if (e2 || !data) return null;
+  return data.map((f) => ({
+    id: f.id,
+    nombre: f.nombre,
+    detalle: f.detalle ?? undefined,
+    centro: { latitud: f.centro_lat, longitud: f.centro_lng },
+    geometria: f.geometria as unknown as DistritoOSM["geometria"],
+  }));
+}
+
+/**
+ * Distritos de una caja ya ajustada a la cuadrícula: primero los precargados, luego la caché
+ * y por último Overpass.
  * Si Overpass falla y hay una copia caducada, se devuelve esa antes que un error.
  */
-export async function distritosDeCaja(caja: BBox): Promise<{ distritos: DistritoOSM[]; origen: "cache" | "osm" | "cache-caducada" }> {
+export async function distritosDeCaja(caja: BBox): Promise<{ distritos: DistritoOSM[]; origen: "precargado" | "cache" | "osm" | "cache-caducada" }> {
+  const precargados = await leerPrecargados(caja).catch(() => null);
+  if (precargados) return { distritos: precargados, origen: "precargado" };
+
   const clave = claveBBox(caja);
   const enCache = await leerCache(clave);
   if (enCache && Date.now() - new Date(enCache.actualizado_en).getTime() < VIGENCIA_CACHE_MS) {
