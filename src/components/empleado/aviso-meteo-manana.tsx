@@ -52,7 +52,7 @@ function FilaAviso({
 
 /**
  * Banner destacado en /app/inicio con los avisos meteorológicos (lluvia, calor, UV) de las
- * instalaciones de mañana, en un solo bloque oscuro con una fila por tipo de aviso.
+ * instalaciones de hoy (hasta las 19:00) o de mañana (desde las 19:00), en un solo bloque oscuro con una fila por tipo de aviso.
  * Arriba del todo y no se puede ocultar mientras el aviso siga vigente.
  */
 export function AvisoMeteoMananaBanner({ aviso }: { aviso: AvisoMeteoManana }) {
@@ -75,7 +75,7 @@ export function AvisoMeteoMananaBanner({ aviso }: { aviso: AvisoMeteoManana }) {
     >
       <div>
         <p className="text-micro font-semibold uppercase tracking-wider text-texto-inverso/80">
-          Tiempo para mañana · {fechaLarga(aviso.fecha)}
+          Tiempo para {aviso.esHoy ? "hoy" : "mañana"} · {fechaLarga(aviso.fecha)}
         </p>
         <h2 id="titulo-aviso-meteo" className="text-base font-bold leading-snug">
           {titulo}

@@ -39,6 +39,8 @@ export type PuntoMeteoManana = {
 export type AvisoMeteoManana = {
   /** AAAA-MM-DD (Europe/Madrid) */
   fecha: string;
+  /** true si `fecha` es hoy (antes de las 19:00), false si es mañana. */
+  esHoy: boolean;
   /** Puntos con al menos un aviso, el más afectado primero. */
   puntos: PuntoMeteoManana[];
   lluvia: { puntos: PuntoMeteoManana[]; maxProb: number; maxMm: number } | null;
@@ -47,6 +49,31 @@ export type AvisoMeteoManana = {
   /** Número de tipos de aviso activos (1 a 3). */
   totalAvisos: number;
 };
+
+/** Hora (Madrid) a partir de la cual el aviso pasa al día siguiente; coincide con la alerta push de lluvia. */
+export const HORA_CAMBIO_AVISO = 19;
+
+/**
+ * Día al que se refiere el aviso: hasta las 19:00 (Madrid) el de hoy, desde las 19:00 el de mañana.
+ * Así cada jornada tiene su aviso desde las 19:00 de la víspera hasta las 19:00 del propio día.
+ */
+export function fechaObjetivoAviso(ahora = new Date()): { fecha: string; esHoy: boolean } {
+  const partes = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Madrid",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hour12: false,
+    })
+      .formatToParts(ahora)
+      .map((p) => [p.type, p.value]),
+  );
+  const hoy = `${partes.year}-${partes.month}-${partes.day}`;
+  const hora = Number(partes.hour) % 24;
+  return hora < HORA_CAMBIO_AVISO ? { fecha: hoy, esHoy: true } : { fecha: sumarDiasIso(hoy, 1), esHoy: false };
+}
 
 export function sumarDiasIso(fecha: string, dias: number): string {
   const d = new Date(`${fecha}T12:00:00Z`);
@@ -80,6 +107,7 @@ export function construirAvisoMeteo(
   filas: FilaParaMeteo[],
   fecha: string,
   previsiones: Map<string, PrevisionZona>,
+  esHoy = false,
 ): AvisoMeteoManana | null {
   const puntos: PuntoMeteoManana[] = [];
   const vistos = new Set<number>();
@@ -135,19 +163,25 @@ export function construirAvisoMeteo(
       ? { puntos: [...conUv].sort((a, b) => b.dia.uvMax - a.dia.uvMax), maxUv, extremo: maxUv >= UMBRAL_UV_EXTREMO }
       : null;
 
-  return { fecha, puntos, lluvia, calor, uv, totalAvisos: Number(!!lluvia) + Number(!!calor) + Number(!!uv) };
+  return { fecha, esHoy, puntos, lluvia, calor, uv, totalAvisos: Number(!!lluvia) + Number(!!calor) + Number(!!uv) };
 }
 
-/** Avisos meteorológicos para las instalaciones de mañana del empleado. Ante cualquier fallo devuelve null. */
-export async function cargarAvisoMeteoManana(filas: FilaParaMeteo[], hoy: string): Promise<AvisoMeteoManana | null> {
-  const manana = sumarDiasIso(hoy, 1);
-  const candidatas = filasInstalacionDeFecha(filas, manana);
+/**
+ * Avisos meteorológicos para las instalaciones pendientes del empleado en el día objetivo
+ * (hoy hasta las 19:00, mañana desde las 19:00). Sin instalaciones ese día, o ante cualquier fallo, null.
+ */
+export async function cargarAvisoMeteoManana(
+  filas: FilaParaMeteo[],
+  ahora = new Date(),
+): Promise<AvisoMeteoManana | null> {
+  const { fecha, esHoy } = fechaObjetivoAviso(ahora);
+  const candidatas = filasInstalacionDeFecha(filas, fecha);
   if (candidatas.length === 0) return null;
   try {
     const previsiones = await obtenerPrevisionesPorZona(
       candidatas.map((f) => ({ latitud: Number(f.latitud), longitud: Number(f.longitud) })),
     );
-    return construirAvisoMeteo(candidatas, manana, previsiones);
+    return construirAvisoMeteo(candidatas, fecha, previsiones, esHoy);
   } catch {
     return null;
   }

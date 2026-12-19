@@ -16,7 +16,6 @@ const LIMITE_PROXIMAS = 5;
 
 export default async function PaginaInicioEmpleado() {
   const {
-    hoy,
     ahora,
     nombrePila,
     pendientes,
@@ -28,7 +27,7 @@ export default async function PaginaInicioEmpleado() {
   } = await cargarDatosAgenda();
 
   const proximasInstalaciones = pendientes.slice(0, LIMITE_PROXIMAS);
-  const avisoMeteo = await cargarAvisoMeteoManana(pendientes, hoy);
+  const avisoMeteo = await cargarAvisoMeteoManana(pendientes, ahora);
   const meteoPorPunto = new Map((avisoMeteo?.puntos ?? []).map((pm) => [pm.puntoId, pm] as const));
 
   return (
