@@ -11,7 +11,10 @@ import {
   ETIQUETA_CAUSA_RECTIFICACION,
   MODOS_RECTIFICACION,
   avisoBorradorRectificativa,
+  esAbono,
+  esLiquidacionAbono,
   esModoRectificacion,
+  textoLiquidacionAbono,
   ETIQUETA_COBRO,
   ETIQUETA_ESTADO_DOC,
   ETIQUETA_TIPO,
@@ -343,6 +346,15 @@ export default async function PaginaDocumento({
     cuentas: todasCuentas,
   });
   const mostrarCuentaDetalle = admiteCuentaCobro(doc.tipo) && Boolean(cuentaResuelta.banco || cuentaResuelta.iban);
+  // Abono: cómo se devuelve al cliente (compensación o reembolso), en lugar de la forma de pago.
+  const textoLiquidacion =
+    esLiquidacionAbono(doc.liquidacion_abono) && esAbono(doc.tipo, doc.total)
+      ? textoLiquidacionAbono(
+          doc.liquidacion_abono,
+          origen?.numero_completo,
+          doc.liquidacion_abono === "reembolso" ? doc.fecha_vencimiento : null,
+        )
+      : null;
 
   return (
     <ProveedorCondiciones faltaFormaPagoInicial={faltaFormaPagoInicial}>
@@ -689,9 +701,10 @@ export default async function PaginaDocumento({
             </div>
           </Tarjeta>
 
-          {(doc.notas_cliente || doc.texto_forma_pago || doc.motivo_exencion || mostrarCuentaDetalle) && (
+          {(doc.notas_cliente || doc.texto_forma_pago || textoLiquidacion || doc.motivo_exencion || mostrarCuentaDetalle) && (
             <Tarjeta disposicion="libre" relleno="ninguno" className="flex flex-col gap-esp2 px-esp6 py-esp4 text-xs text-texto-secundario">
               {doc.texto_forma_pago && <p>Forma de pago: {doc.texto_forma_pago}</p>}
+              {textoLiquidacion && <p>Liquidación: {textoLiquidacion}</p>}
               {mostrarCuentaDetalle && (
                 <p>
                   Cuenta de cobro:{" "}
@@ -835,7 +848,11 @@ export default async function PaginaDocumento({
                   campana: doc.campana,
                   descripcion: doc.descripcion,
                   notasCliente: doc.notas_cliente,
+                  liquidacionAbono: esLiquidacionAbono(doc.liquidacion_abono) ? doc.liquidacion_abono : null,
                 }}
+                abono={
+                  esAbono(doc.tipo, doc.total) ? { facturaRectificada: origen?.numero_completo ?? null } : null
+                }
               />
             </Tarjeta>
           )}

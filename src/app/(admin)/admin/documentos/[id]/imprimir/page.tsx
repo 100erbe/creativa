@@ -1,11 +1,14 @@
 import {
   aplicarReglaVencimiento,
+  esAbono,
+  esLiquidacionAbono,
   METODOS_COBRO,
   reglaVencimiento,
   resolverCuentaCobro,
   resolverVencimientoDefecto,
   sumarDias,
   textoFormaPago,
+  textoLiquidacionAbono,
 } from "@/lib/documentos";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -212,6 +215,14 @@ export default async function PaginaImprimirDocumento({
     regimenIva: doc.regimen_iva,
     motivoExencion: doc.motivo_exencion,
     pago: { texto: textoPago, banco: cuentaPago.banco, iban: cuentaPago.iban },
+    liquidacion:
+      esLiquidacionAbono(doc.liquidacion_abono) && esAbono(doc.tipo, doc.total)
+        ? textoLiquidacionAbono(
+            doc.liquidacion_abono,
+            origen?.numero_completo,
+            doc.liquidacion_abono === "reembolso" ? doc.fecha_vencimiento : null,
+          )
+        : null,
     notasCliente: doc.notas_cliente,
     pagada,
   };

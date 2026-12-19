@@ -862,6 +862,7 @@ export type Database = {
           incongruencia_conocida: boolean
           incongruencia_nota: string | null
           motivo_exencion: string | null
+          liquidacion_abono: string | null
           modo_rectificacion: string | null
           motivo_rectificacion: string | null
           motivo_revision: string | null
@@ -933,6 +934,7 @@ export type Database = {
           incongruencia_conocida?: boolean
           incongruencia_nota?: string | null
           motivo_exencion?: string | null
+          liquidacion_abono?: string | null
           modo_rectificacion?: string | null
           motivo_rectificacion?: string | null
           motivo_revision?: string | null
@@ -1003,6 +1005,7 @@ export type Database = {
           incongruencia_conocida?: boolean
           incongruencia_nota?: string | null
           motivo_exencion?: string | null
+          liquidacion_abono?: string | null
           modo_rectificacion?: string | null
           motivo_rectificacion?: string | null
           motivo_revision?: string | null

@@ -296,6 +296,50 @@ export const MOTIVOS_RECTIFICACION: {
 ];
 
 /**
+ * Abono (rectificativa en negativo): en vez de forma de pago, cómo se devuelve el importe al cliente.
+ * · compensacion: se descuenta de la factura rectificada (si está pendiente) o de las próximas.
+ * · reembolso: se devuelve por transferencia; la fecha de vencimiento es la fecha prevista.
+ */
+export type LiquidacionAbono = "compensacion" | "reembolso";
+
+export const LIQUIDACIONES_ABONO: { clave: LiquidacionAbono; texto: string; ayuda: string }[] = [
+  {
+    clave: "compensacion",
+    texto: "Compensación",
+    ayuda: "Se descuenta de la factura rectificada, si está pendiente, o de las próximas facturas.",
+  },
+  {
+    clave: "reembolso",
+    texto: "Reembolso por transferencia",
+    ayuda: "Se devuelve el importe al cliente. Indica la fecha prevista del reembolso.",
+  },
+];
+
+export function esLiquidacionAbono(v: unknown): v is LiquidacionAbono {
+  return v === "compensacion" || v === "reembolso";
+}
+
+/** Una rectificativa es un abono (a favor del cliente) cuando su total es negativo. */
+export function esAbono(tipo: string, total: number | string | null | undefined): boolean {
+  return tipo === "rectificativa" && Number(total ?? 0) < -0.005;
+}
+
+/** Texto de la liquidación para el documento: «Compensación con la factura FAC-1/26 o con las próximas facturas». */
+export function textoLiquidacionAbono(
+  liquidacion: LiquidacionAbono,
+  facturaRectificada: string | null | undefined,
+  fechaReembolso?: string | null,
+): string {
+  if (liquidacion === "compensacion") {
+    return facturaRectificada
+      ? `Compensación con la factura ${facturaRectificada} o con las próximas facturas`
+      : "Compensación con las próximas facturas";
+  }
+  const f = fechaReembolso && /^\d{4}-\d{2}-\d{2}/.test(fechaReembolso) ? fechaReembolso.slice(0, 10).split("-") : null;
+  return f ? `Reembolso por transferencia antes del ${f[2]}/${f[1]}/${f[0]}` : "Reembolso por transferencia";
+}
+
+/**
  * Aviso del borrador de una rectificativa frente a lo que queda por rectificar de la factura.
  * Importes con su signo: total del borrador (negativo si abona) y lo que queda (positivo).
  * Las rectificativas sin modo (anteriores a 18/12/2026) se tratan como abono total.
