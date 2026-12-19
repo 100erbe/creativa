@@ -43,8 +43,9 @@ export default async function PaginaEquipo() {
         titulo="Equipo"
         subtitulo={
           <>
-            Las personas con rol <strong>Empleado</strong> solo ven la app del móvil (agenda, mapa y fotos); las{" "}
-          <strong>Administradoras</strong> ven todo este panel.
+            Las personas con rol <strong>Empleado</strong> solo ven la app del móvil (agenda, mapa y fotos); los{" "}
+            <strong>Administradores</strong> ven todo este panel. Solo el administrador del sistema puede añadir
+            administradores.
           </>
         }
       />

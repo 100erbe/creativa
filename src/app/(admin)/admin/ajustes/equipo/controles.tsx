@@ -22,7 +22,8 @@ type Persona = {
   activo: boolean;
 };
 
-const ETIQUETA_ROL: Record<string, string> = { admin: "Administradora", empleado: "Empleado" };
+const ETIQUETA_ROL: Record<string, string> = { admin: "Administrador", empleado: "Empleado" };
+const AVISO_SOLO_SISTEMA = "Solo el administrador del sistema puede añadir administradores.";
 const etiqueta = "flex flex-col gap-1 text-xs font-medium text-texto-secundario";
 
 function useAccion() {
@@ -82,7 +83,7 @@ export function Equipo({ personas, yoId, dispositivos }: { personas: Persona[]; 
                 <EstadoAvisos personaId={p.id} activa={p.activo} info={dispositivos[p.id]} />
               </div>
               <Insignia tono={p.rol === "admin" ? "info" : "neutro"}>{ETIQUETA_ROL[p.rol] ?? p.rol}</Insignia>
-              {!p.activo && <Insignia tono="peligro">Desactivada</Insignia>}
+              {!p.activo && <Insignia tono="peligro">Desactivado</Insignia>}
               <button onClick={() => setEditando(p.id)} className="text-sm font-medium text-texto-marca">
                 Editar
               </button>
@@ -105,6 +106,7 @@ function FormularioPersona({ persona, esYo, onCerrar }: { persona?: Persona; esY
   const [password, setPassword] = useState("");
 
   const esAlta = !persona;
+  const yaEsAdmin = persona?.rol === "admin";
 
   return (
     <form
@@ -150,8 +152,14 @@ function FormularioPersona({ persona, esYo, onCerrar }: { persona?: Persona; esY
           Rol
           <select value={rol} onChange={(e) => setRol(e.target.value)} disabled={esYo} className={CAMPO}>
             <option value="empleado">Empleado (app del móvil)</option>
-            <option value="admin">Administradora (todo el panel)</option>
+            {/* Desde aquí no se pueden dar permisos de administrador: solo se muestra la opción a quien ya lo es. */}
+            <option value="admin" disabled={!yaEsAdmin}>
+              Administrador (todo el panel)
+            </option>
           </select>
+          {!yaEsAdmin && (
+            <span className="font-normal text-texto-terciario">{AVISO_SOLO_SISTEMA}</span>
+          )}
         </label>
         {esAlta && (
           <label className={etiqueta}>
@@ -173,7 +181,7 @@ function FormularioPersona({ persona, esYo, onCerrar }: { persona?: Persona; esY
         <label className="flex items-center gap-esp2 text-sm text-texto-primario">
           <input type="checkbox" checked={activo} onChange={(e) => setActivo(e.target.checked)} disabled={esYo} />
           Cuenta activa
-          {esYo && <span className="text-xs text-texto-terciario">(no puedes desactivarte a ti misma)</span>}
+          {esYo && <span className="text-xs text-texto-terciario">(no puedes desactivarte a ti mismo)</span>}
         </label>
       )}
       {error && <p className="text-xs text-texto-peligro">{error}</p>}
