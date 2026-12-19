@@ -14,6 +14,9 @@ function refrescar() {
 
 const ROLES = ["admin", "empleado"] as const;
 
+/** Desde el panel no se crean administradores ni se asciende a nadie: eso lo hace el administrador del sistema. */
+const SOLO_SISTEMA = "Solo el administrador del sistema puede añadir administradores.";
+
 /** «Ban» de Supabase Auth sin fecha de fin práctica (100 años). */
 const BLOQUEO_INDEFINIDO = "876000h";
 type Rol = (typeof ROLES)[number];
@@ -61,6 +64,7 @@ export const crearPersona = accion(
     const analisis = esquemaAlta.safeParse(datos);
     if (!analisis.success) throw new Error(analisis.error.issues[0]?.message ?? "Revisa los datos.");
     const d = analisis.data;
+    if (d.rol === "admin") throw new Error(SOLO_SISTEMA);
     const admin = clienteAdmin();
 
     const { data: creado, error: errorAuth } = await admin.auth.admin.createUser({
@@ -102,13 +106,14 @@ export const actualizarPersona = accion(
 
     const { data: actual } = await supabase.from("usuarios").select("rol, activo").eq("id", id).maybeSingle();
     if (!actual) throw new Error("No se ha encontrado a la persona.");
+    if (d.rol === "admin" && actual.rol !== "admin") throw new Error(SOLO_SISTEMA);
 
     if (id === yo.id && (d.rol !== actual.rol || datos.activo !== actual.activo)) {
-      throw new Error("No puedes cambiar tu propio rol ni desactivarte: pídeselo a otra persona administradora.");
+      throw new Error("No puedes cambiar tu propio rol ni desactivarte: pídeselo a otro administrador.");
     }
     const dejaDeSerAdminActivo = actual.rol === "admin" && actual.activo && (d.rol !== "admin" || !datos.activo);
     if (dejaDeSerAdminActivo && (await otrosAdminsActivos(id)) === 0) {
-      throw new Error("Tiene que quedar al menos una persona administradora activa.");
+      throw new Error("Tiene que quedar al menos un administrador activo.");
     }
 
     const { error } = await supabase

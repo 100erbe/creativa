@@ -60,7 +60,7 @@ export async function notificar(destinatarios: string[], aviso: Aviso, opciones:
   }
 }
 
-/** Todas las personas administradoras activas (para avisarles de lo que pasa en el campo). */
+/** Todos los administradores activos (para avisarles de lo que pasa en el campo). */
 async function idsAdministradores(): Promise<string[]> {
   const admin = crearClienteAdmin();
   if (!admin) return [];
