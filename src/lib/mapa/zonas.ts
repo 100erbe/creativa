@@ -247,7 +247,7 @@ type OverpassMember = {
   geometry?: Array<{ lat: number; lon: number }>;
 };
 
-type OverpassElement = {
+export type OverpassElement = {
   id: number;
   tags?: Record<string, string>;
   members?: OverpassMember[];
@@ -307,84 +307,99 @@ function unirSegmentosEnAnillos(segmentos: number[][][]): number[][][] {
   return anillos;
 }
 
+export type BBox = { sur: number; oeste: number; norte: number; este: number };
+
+/** Lado máximo de la vista para cargar distritos (~40 km): evita consultas gigantes. */
+export const MAX_LADO_LAT_DISTRITOS = 0.35;
+export const MAX_LADO_LNG_DISTRITOS = 0.45;
+/** Cuadrícula (grados) a la que se ajusta la vista: vistas cercanas comparten consulta y caché. */
+const PASO_CUADRICULA = 0.05;
+
+export function vistaDemasiadoGrande(b: BBox): boolean {
+  return Math.abs(b.norte - b.sur) > MAX_LADO_LAT_DISTRITOS || Math.abs(b.este - b.oeste) > MAX_LADO_LNG_DISTRITOS;
+}
+
+/** Amplía la vista hasta la cuadrícula de 0,05°, para que mover un poco el mapa no cambie la consulta. */
+export function ajustarBBoxACuadricula(b: BBox): BBox {
+  const abajo = (n: number) => Math.round(Math.floor(n / PASO_CUADRICULA) * PASO_CUADRICULA * 100) / 100;
+  const arriba = (n: number) => Math.round(Math.ceil(n / PASO_CUADRICULA) * PASO_CUADRICULA * 100) / 100;
+  return { sur: abajo(b.sur), oeste: abajo(b.oeste), norte: arriba(b.norte), este: arriba(b.este) };
+}
+
+export function claveBBox(b: BBox): string {
+  return `${b.sur.toFixed(2)},${b.oeste.toFixed(2)},${b.norte.toFixed(2)},${b.este.toFixed(2)}`;
+}
+
+/** Consulta Overpass de distritos (admin_level 9/10) y barrios con límites en la caja dada. */
+export function consultaOverpassDistritos(b: BBox, timeoutSegundos = 25): string {
+  const caja = `${b.sur.toFixed(4)},${b.oeste.toFixed(4)},${b.norte.toFixed(4)},${b.este.toFixed(4)}`;
+  return `[out:json][timeout:${timeoutSegundos}];(relation["boundary"="administrative"]["admin_level"~"^(9|10)$"](${caja});relation["place"~"^(suburb|quarter|district)$"](${caja}););out geom;`;
+}
+
+/** Convierte la respuesta JSON de Overpass en distritos con geometría GeoJSON simplificada. */
+export function distritosDeRespuestaOverpass(datos: { elements?: OverpassElement[] }): DistritoOSM[] {
+  const distritos: DistritoOSM[] = [];
+  const nombresVistos = new Set<string>();
+
+  for (const el of datos.elements ?? []) {
+    const nombre = el.tags?.["name:es"] ?? el.tags?.name;
+    if (!nombre || !el.members?.length) continue;
+    const claveNombre = nombre.trim().toLowerCase();
+    if (nombresVistos.has(claveNombre)) continue;
+
+    const segmentosOuter: number[][][] = [];
+    for (const m of el.members) {
+      if (m.type === "way" && m.role !== "inner" && m.geometry && m.geometry.length >= 2) {
+        segmentosOuter.push(m.geometry.map((pt) => [pt.lon, pt.lat]));
+      }
+    }
+    const anillos = unirSegmentosEnAnillos(segmentosOuter);
+    if (anillos.length === 0) continue;
+
+    const geometriaCruda: GeometriaZona =
+      anillos.length === 1
+        ? { type: "Polygon", coordinates: [anillos[0]!] }
+        : { type: "MultiPolygon", coordinates: anillos.map((a) => [a]) };
+    const geometria = simplificarGeometria(geometriaCruda, 100);
+    nombresVistos.add(claveNombre);
+    distritos.push({
+      id: `R${el.id}`,
+      nombre: nombre.trim(),
+      detalle: el.tags?.["addr:city"] ?? el.tags?.is_in?.split(",")[0]?.trim(),
+      centro: centroideDeGeometria(geometria),
+      geometria,
+    });
+  }
+  return distritos;
+}
+
 const cacheDistritosVista = new Map<string, DistritoOSM[]>();
 
 /**
- * Carga distritos y barrios con límites poligonales en el área visible del mapa
- * desde Overpass (OpenStreetMap). Se cachea por cuadrícula para evitar peticiones repetidas.
+ * Carga distritos y barrios con límites poligonales en el área visible del mapa.
+ * Pasa por /api/mapa/distritos, que guarda cada zona en caché y prueba varios servidores
+ * de OpenStreetMap (el público overpass-api.de falla a menudo). Se puede cancelar con `signal`.
  */
-export async function obtenerDistritosEnVista(bbox: {
-  sur: number;
-  oeste: number;
-  norte: number;
-  este: number;
-}): Promise<DistritoOSM[]> {
-  // Evita consultas gigantes si el zoom es demasiado lejano (> ~40 km de lado).
-  if (Math.abs(bbox.norte - bbox.sur) > 0.35 || Math.abs(bbox.este - bbox.oeste) > 0.45) {
+export async function obtenerDistritosEnVista(bbox: BBox, signal?: AbortSignal): Promise<DistritoOSM[]> {
+  if (vistaDemasiadoGrande(bbox)) {
     throw new Error("Acerca un poco el mapa para cargar los distritos de esta zona.");
   }
-
-  const r = (n: number) => Math.round(n * 25) / 25;
-  const clave = `${r(bbox.sur)},${r(bbox.oeste)},${r(bbox.norte)},${r(bbox.este)}`;
+  const caja = ajustarBBoxACuadricula(bbox);
+  const clave = claveBBox(caja);
   const cacheado = cacheDistritosVista.get(clave);
   if (cacheado) return cacheado;
 
-  const caja = `${bbox.sur.toFixed(4)},${bbox.oeste.toFixed(4)},${bbox.norte.toFixed(4)},${bbox.este.toFixed(4)}`;
-  const consulta = `[out:json][timeout:10];(relation["boundary"="administrative"]["admin_level"~"^(9|10)$"](${caja});relation["place"~"^(suburb|quarter|district)$"](${caja}););out geom;`;
-
-  const control = new AbortController();
-  const timeout = setTimeout(() => control.abort(), 11000);
-  try {
-    const resp = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      headers: { ...cabecerasOSM(), "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-      body: `data=${encodeURIComponent(consulta)}`,
-      signal: control.signal,
-    });
-    if (!resp.ok) throw new Error("No se pudieron cargar los distritos ahora.");
-    const datos = (await resp.json()) as { elements?: OverpassElement[] };
-    const distritos: DistritoOSM[] = [];
-    const nombresVistos = new Set<string>();
-
-    for (const el of datos.elements ?? []) {
-      const nombre = el.tags?.["name:es"] ?? el.tags?.name;
-      if (!nombre || !el.members?.length) continue;
-      const claveNombre = nombre.trim().toLowerCase();
-      if (nombresVistos.has(claveNombre)) continue;
-
-      const segmentosOuter: number[][][] = [];
-      for (const m of el.members) {
-        if (m.type === "way" && m.role !== "inner" && m.geometry && m.geometry.length >= 2) {
-          segmentosOuter.push(m.geometry.map((pt) => [pt.lon, pt.lat]));
-        }
-      }
-      const anillos = unirSegmentosEnAnillos(segmentosOuter);
-      if (anillos.length === 0) continue;
-
-      const geometriaCruda: GeometriaZona =
-        anillos.length === 1
-          ? { type: "Polygon", coordinates: [anillos[0]!] }
-          : { type: "MultiPolygon", coordinates: anillos.map((a) => [a]) };
-      const geometria = simplificarGeometria(geometriaCruda, 100);
-      const centro = centroideDeGeometria(geometria);
-      nombresVistos.add(claveNombre);
-      distritos.push({
-        id: `R${el.id}`,
-        nombre: nombre.trim(),
-        detalle: el.tags?.["addr:city"] ?? el.tags?.is_in?.split(",")[0]?.trim(),
-        centro,
-        geometria,
-      });
-    }
-
-    cacheDistritosVista.set(clave, distritos);
-    return distritos;
-  } catch (e) {
-    if ((e as Error).name === "AbortError") {
-      throw new Error("OpenStreetMap tardó demasiado en responder. Inténtalo de nuevo o busca el barrio arriba.");
-    }
-    throw e;
-  } finally {
-    clearTimeout(timeout);
+  const params = new URLSearchParams({
+    sur: String(caja.sur),
+    oeste: String(caja.oeste),
+    norte: String(caja.norte),
+    este: String(caja.este),
+  });
+  const resp = await fetch(`/api/mapa/distritos?${params}`, { signal });
+  const cuerpo = (await resp.json().catch(() => null)) as { distritos?: DistritoOSM[]; error?: string } | null;
+  if (!resp.ok || !cuerpo?.distritos) {
+    throw new Error(cuerpo?.error || "No se pudieron cargar los distritos ahora. Busca el barrio arriba o inténtalo de nuevo.");
   }
+  cacheDistritosVista.set(clave, cuerpo.distritos);
+  return cuerpo.distritos;
 }

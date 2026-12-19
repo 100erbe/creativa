@@ -250,6 +250,25 @@ export type Database = {
           },
         ]
       }
+      cache_distritos_osm: {
+        Row: {
+          actualizado_en: string
+          clave: string
+          distritos: Json
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          clave: string
+          distritos?: Json
+        }
+        Update: {
+          actualizado_en?: string
+          clave?: string
+          distritos?: Json
+        }
+        Relationships: []
+      }
       campanas: {
         Row: {
           actualizado_en: string

@@ -104,27 +104,54 @@ export function MapaInteractivoCampana<T extends PuntoExistente>({
     }
   }, [modalAbierto]);
 
-  const cargarDistritosParaBbox = useCallback(async (bbox: BBoxVista) => {
-    setCargandoDistritos(true);
-    setAvisoZona(null);
-    try {
-      const lista = await obtenerDistritosEnVista(bbox);
-      setDistritos(lista);
-      if (lista.length === 0) {
-        setAvisoZona("No se encontraron distritos delimitados aquí. Busca un barrio arriba o toca el mapa.");
-      }
-    } catch (e) {
-      setAvisoZona((e as Error).message || "No se pudieron cargar los distritos ahora.");
-    } finally {
-      setCargandoDistritos(false);
-    }
+  // Una sola carga a la vez: al mover el mapa se espera a que se quede quieto y se cancela la
+  // petición anterior, para no saturar OpenStreetMap ni pisar el resultado con uno viejo.
+  const esperaDistritosRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peticionDistritosRef = useRef<AbortController | null>(null);
+
+  const cancelarCargaDistritos = useCallback(() => {
+    if (esperaDistritosRef.current) clearTimeout(esperaDistritosRef.current);
+    esperaDistritosRef.current = null;
+    peticionDistritosRef.current?.abort();
+    peticionDistritosRef.current = null;
   }, []);
+
+  useEffect(() => cancelarCargaDistritos, [cancelarCargaDistritos]);
+
+  const cargarDistritosParaBbox = useCallback(
+    (bbox: BBoxVista, esperaMs = 0) => {
+      cancelarCargaDistritos();
+      esperaDistritosRef.current = setTimeout(async () => {
+        const control = new AbortController();
+        peticionDistritosRef.current = control;
+        setCargandoDistritos(true);
+        setAvisoZona(null);
+        try {
+          const lista = await obtenerDistritosEnVista(bbox, control.signal);
+          if (control.signal.aborted) return;
+          setDistritos(lista);
+          if (lista.length === 0) {
+            setAvisoZona("No se encontraron distritos delimitados aquí. Busca un barrio arriba o toca el mapa.");
+          }
+        } catch (e) {
+          if (control.signal.aborted) return;
+          setAvisoZona((e as Error).message || "No se pudieron cargar los distritos ahora.");
+        } finally {
+          if (peticionDistritosRef.current === control) {
+            peticionDistritosRef.current = null;
+            setCargandoDistritos(false);
+          }
+        }
+      }, esperaMs);
+    },
+    [cancelarCargaDistritos],
+  );
 
   const alCambiarVista = useCallback(
     (bbox: BBoxVista) => {
       bboxActualRef.current = bbox;
       if (mostrarDistritos && modo === "zona") {
-        void cargarDistritosParaBbox(bbox);
+        cargarDistritosParaBbox(bbox, 450);
       }
     },
     [mostrarDistritos, modo, cargarDistritosParaBbox],
@@ -135,6 +162,8 @@ export function MapaInteractivoCampana<T extends PuntoExistente>({
     setZonaPrevia(null);
     setAvisoZona(null);
     if (nuevo === "punto") {
+      cancelarCargaDistritos();
+      setCargandoDistritos(false);
       setMostrarDistritos(false);
     }
   }
@@ -144,8 +173,10 @@ export function MapaInteractivoCampana<T extends PuntoExistente>({
     setMostrarDistritos(siguiente);
     setAvisoZona(null);
     if (siguiente && bboxActualRef.current) {
-      void cargarDistritosParaBbox(bboxActualRef.current);
+      cargarDistritosParaBbox(bboxActualRef.current);
     } else if (!siguiente) {
+      cancelarCargaDistritos();
+      setCargandoDistritos(false);
       setDistritos([]);
     }
   }
