@@ -261,7 +261,7 @@ export const MODOS_RECTIFICACION: { clave: ModoRectificacion; corto: string; tex
     corto: "Abono parcial",
     texto: "Abono parcial: solo algunas líneas o importes",
     ayuda:
-      "Copia las líneas en negativo, con sus cantidades: borra las que no se abonan (p. ej. lo entregado) y ajusta cantidad o precio en las demás.",
+      "Copia las líneas en negativo, con sus cantidades: borra las que no se abonan (p. ej. lo entregado) y ajusta cantidad o precio en las demás. Se abre directamente en «Editar líneas».",
   },
   {
     clave: "datos",

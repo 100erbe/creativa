@@ -80,7 +80,7 @@ export function TablaLineas({
           <SelectorDesgloseFabInst documentoId={documentoId} desglosar={desglosarFabInst} />
         )}
       </div>
-      <div className="hidden min-w-[620px] grid-cols-[1fr_80px_100px_70px_100px_24px] gap-esp3 text-xs font-medium text-texto-terciario md:grid">
+      <div className="hidden min-w-[520px] grid-cols-[minmax(0,1fr)_72px_88px_60px_96px_28px] gap-esp3 text-xs font-medium text-texto-terciario md:grid">
         <span>CONCEPTO</span>
         <span className="text-right">CANT.</span>
         <span className="text-right">PRECIO</span>
@@ -88,7 +88,7 @@ export function TablaLineas({
         <span className="text-right">IMPORTE</span>
         <span />
       </div>
-      <div className="flex flex-col divide-y divide-borde-default md:min-w-[620px]">
+      <div className="flex flex-col divide-y divide-borde-default md:min-w-[520px]">
         {lineas.map((l) => (
           <FilaLinea
             key={`${l.id}-${l.piezas}-${l.precio_unitario}-${l.precio_fabricacion ?? ""}-${l.precio_instalacion ?? ""}-${l.descuento_pct}-${l.descripcion}-${l.artista ?? ""}-${l.coste_unitario ?? ""}-${l.coste_fabricacion ?? ""}-${l.coste_instalacion ?? ""}`}
@@ -110,7 +110,7 @@ export function TablaLineas({
             importeFijo={descuentoGlobal.importeFijo}
             textoGuardado={descuentoGlobal.texto}
             aplicado={descuentoGlobal.aplicado}
-            rejilla="md:grid-cols-[1fr_80px_100px_70px_100px_24px]"
+            rejilla="md:grid-cols-[minmax(0,1fr)_72px_88px_60px_96px_28px]"
           />
         )}
       </div>
@@ -214,7 +214,7 @@ function FilaLinea({
 
   return (
     <div className={cn("flex flex-col py-esp3 md:py-esp2", pendiente && "opacity-60")}>
-      <div className="grid grid-cols-3 items-end gap-esp2 md:grid-cols-[1fr_80px_100px_70px_100px_24px] md:items-center md:gap-esp3">
+      <div className="grid grid-cols-3 items-end gap-esp2 md:grid-cols-[minmax(0,1fr)_72px_88px_60px_96px_28px] md:items-center md:gap-esp3">
         <div className="col-span-3 min-w-0 md:col-span-1">
           <input
             value={descripcion}
