@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { construirAvisoMeteo, filasInstalacionDeFecha, sumarDiasIso, type FilaParaMeteo } from "@/lib/meteo-manana";
+import { construirAvisoMeteo, fechaObjetivoAviso, filasInstalacionDeFecha, sumarDiasIso, type FilaParaMeteo } from "@/lib/meteo-manana";
 import { claveCoordenadas, type PrevisionDia, type PrevisionZona } from "@/lib/meteo";
 
 const MANANA = "2026-12-19";
@@ -52,6 +52,17 @@ describe("avisos meteorológicos para mañana", () => {
     expect(sumarDiasIso("2026-12-31", 1)).toBe("2027-01-01");
   });
 
+  it("hasta las 19:00 (Madrid) avisa de hoy y desde las 19:00 de mañana, también en horario de verano", () => {
+    // Invierno: Madrid = UTC+1
+    expect(fechaObjetivoAviso(new Date("2026-12-19T17:59:00Z"))).toEqual({ fecha: "2026-12-19", esHoy: true });
+    expect(fechaObjetivoAviso(new Date("2026-12-19T18:00:00Z"))).toEqual({ fecha: "2026-12-20", esHoy: false });
+    // Pasada la medianoche en Madrid, vuelve a ser «hoy» el nuevo día
+    expect(fechaObjetivoAviso(new Date("2026-12-19T23:30:00Z"))).toEqual({ fecha: "2026-12-20", esHoy: true });
+    // Verano: Madrid = UTC+2
+    expect(fechaObjetivoAviso(new Date("2026-07-10T16:59:00Z"))).toEqual({ fecha: "2026-07-10", esHoy: true });
+    expect(fechaObjetivoAviso(new Date("2026-07-10T17:00:00Z"))).toEqual({ fecha: "2026-07-11", esHoy: false });
+  });
+
   it("solo considera instalaciones de esa fecha con coordenadas y sin retiradas", () => {
     const filas = [
       fila({ punto_id: 1 }),
@@ -72,6 +83,7 @@ describe("avisos meteorológicos para mañana", () => {
     const aviso = construirAvisoMeteo(filas, MANANA, previsiones);
     expect(aviso?.puntos.map((p) => p.puntoId)).toEqual([3, 1]);
     expect(aviso?.totalAvisos).toBe(3);
+    expect(aviso?.esHoy).toBe(false);
     expect(aviso?.lluvia).toMatchObject({ maxProb: 80, maxMm: 4.2 });
     expect(aviso?.calor).toMatchObject({ maxTemp: 37, extremo: true });
     expect(aviso?.uv).toMatchObject({ maxUv: 9.4, extremo: false });
