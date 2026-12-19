@@ -250,6 +250,25 @@ export type Database = {
           },
         ]
       }
+      cache_distritos_osm: {
+        Row: {
+          actualizado_en: string
+          clave: string
+          distritos: Json
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          clave: string
+          distritos?: Json
+        }
+        Update: {
+          actualizado_en?: string
+          clave?: string
+          distritos?: Json
+        }
+        Relationships: []
+      }
       campanas: {
         Row: {
           actualizado_en: string
@@ -750,6 +769,52 @@ export type Database = {
           iban?: string
           id?: number
           por_defecto?: boolean
+        }
+        Relationships: []
+      }
+      distritos_osm: {
+        Row: {
+          actualizado_en: string
+          centro_lat: number
+          centro_lng: number
+          ciudad: string
+          detalle: string | null
+          este: number
+          geometria: Json
+          id: string
+          nombre: string
+          norte: number
+          oeste: number
+          sur: number
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          centro_lat: number
+          centro_lng: number
+          ciudad: string
+          detalle?: string | null
+          este: number
+          geometria: Json
+          id: string
+          nombre: string
+          norte: number
+          oeste: number
+          sur: number
+        }
+        Update: {
+          actualizado_en?: string
+          centro_lat?: number
+          centro_lng?: number
+          ciudad?: string
+          detalle?: string | null
+          este?: number
+          geometria?: Json
+          id?: string
+          nombre?: string
+          norte?: number
+          oeste?: number
+          sur?: number
         }
         Relationships: []
       }
@@ -2522,6 +2587,37 @@ export type Database = {
           nombre?: string
           rol?: Database["public"]["Enums"]["rol_usuario"]
           telefono?: string | null
+        }
+        Relationships: []
+      }
+      zonas_distritos_precargadas: {
+        Row: {
+          actualizado_en: string
+          ciudad: string
+          distritos: number
+          este: number
+          norte: number
+          oeste: number
+          sur: number
+        }
+        ComputedFields: never
+        Insert: {
+          actualizado_en?: string
+          ciudad: string
+          distritos?: number
+          este: number
+          norte: number
+          oeste: number
+          sur: number
+        }
+        Update: {
+          actualizado_en?: string
+          ciudad?: string
+          distritos?: number
+          este?: number
+          norte?: number
+          oeste?: number
+          sur?: number
         }
         Relationships: []
       }

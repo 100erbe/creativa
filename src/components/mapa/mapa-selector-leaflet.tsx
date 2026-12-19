@@ -140,9 +140,10 @@ function ObservadorVista({ onCambioVista }: { onCambioVista?: (b: BBoxVista) => 
       });
     };
     emitir();
-    mapa.on("moveend zoomend", emitir);
+    // Solo `moveend`: Leaflet lo lanza también al terminar un zoom (escuchar `zoomend` duplicaba la carga).
+    mapa.on("moveend", emitir);
     return () => {
-      mapa.off("moveend zoomend", emitir);
+      mapa.off("moveend", emitir);
     };
   }, [mapa]);
   return null;

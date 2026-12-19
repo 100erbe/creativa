@@ -1,4 +1,4 @@
-import { urlPublicaApp } from "@/lib/url-publica";
+import { urlPublicaApp } from "../url-publica";
 
 /**
  * Cabeceras para los servicios gratuitos de OpenStreetMap (Nominatim, Overpass). Su política de
