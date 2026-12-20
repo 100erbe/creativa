@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { Icono } from "@/components/ui/iconos";
 import { cn } from "@/lib/cn";
 import { euros } from "@/lib/formato";
-import { actualizarLinea, eliminarLinea } from "./acciones";
+import { actualizarLinea, cambiarAlcanceLinea, eliminarLinea } from "./acciones";
+import { ETIQUETA_ALCANCE } from "@/lib/documentos";
 import { desenvolver } from "@/lib/accion";
 import { confirmar } from "@/components/ui/dialogos";
 import { UNIDAD, num, texto } from "./lineas-comun";
-import type { Linea } from "./lineas-comun";
+import type { Alcance, Linea } from "./lineas-comun";
 import { eliminarOptimista, useSinOcultos } from "@/lib/eliminacion-optimista";
 import { Tarjeta } from "@/components/ui/tarjeta";
 import { InsigniaMargen } from "@/components/ui/insignia-margen";
@@ -91,7 +92,7 @@ export function TablaLineas({
       <div className="flex flex-col divide-y divide-borde-default md:min-w-[520px]">
         {lineas.map((l) => (
           <FilaLinea
-            key={`${l.id}-${l.piezas}-${l.precio_unitario}-${l.precio_fabricacion ?? ""}-${l.precio_instalacion ?? ""}-${l.descuento_pct}-${l.descripcion}-${l.artista ?? ""}-${l.coste_unitario ?? ""}-${l.coste_fabricacion ?? ""}-${l.coste_instalacion ?? ""}`}
+            key={`${l.id}-${l.alcance}-${l.piezas}-${l.precio_unitario}-${l.precio_fabricacion ?? ""}-${l.precio_instalacion ?? ""}-${l.descuento_pct}-${l.descripcion}-${l.artista ?? ""}-${l.coste_unitario ?? ""}-${l.coste_fabricacion ?? ""}-${l.coste_instalacion ?? ""}`}
             documentoId={documentoId}
             linea={l}
             desglosarFabInst={desglosarFabInst}
@@ -178,6 +179,24 @@ function FilaLinea({
     });
   }
 
+  function cambiarAlcance(destino: Alcance) {
+    if (destino === linea.alcance) return;
+    setError(null);
+    iniciar(async () => {
+      try {
+        await desenvolver(cambiarAlcanceLinea(documentoId, linea.id, destino));
+        router.refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "No se pudo cambiar el tipo.");
+      }
+    });
+  }
+
+  // Tipos que se pueden elegir: los del artículo, más el actual aunque el artículo ya no lo admita.
+  const opcionesAlcance: string[] = linea.alcances.includes(linea.alcance as Alcance)
+    ? linea.alcances
+    : [linea.alcance, ...linea.alcances];
+
   function confirmarNumero(valor: string, original: number, campo: "piezas" | "precio_unitario" | "descuento_pct", restaurar: () => void) {
     const n = campo === "descuento_pct" && valor.trim() === "" ? 0 : num(valor);
     if (!Number.isFinite(n)) return restaurar();
@@ -239,6 +258,22 @@ function FilaLinea({
             aria-label="Artista"
             className="mt-1 h-11 w-full rounded-lg border border-borde-campo bg-fondo-superficie px-esp2 text-left text-base text-texto-secundario outline-none placeholder:text-texto-terciario focus:border-borde-foco md:mt-0 md:h-7 md:border-transparent md:bg-transparent md:text-xs md:hover:border-borde-default md:focus:bg-fondo-superficie"
           />
+          {opcionesAlcance.length > 1 && (
+            <select
+              value={linea.alcance}
+              disabled={pendiente}
+              onChange={(e) => cambiarAlcance(e.target.value as Alcance)}
+              aria-label="Tipo de línea"
+              title="Fabricación, instalación o ambas"
+              className="mt-1 h-11 rounded-lg border border-borde-campo bg-fondo-superficie px-esp2 text-base text-texto-secundario outline-none focus:border-borde-foco md:mt-0 md:h-7 md:border-transparent md:bg-transparent md:text-xs md:hover:border-borde-default md:focus:bg-fondo-superficie"
+            >
+              {opcionesAlcance.map((a) => (
+                <option key={a} value={a}>
+                  {ETIQUETA_ALCANCE[a] ?? a}
+                </option>
+              ))}
+            </select>
+          )}
           {linea.cantidad !== linea.piezas && (
             <p className="px-esp2 text-xs text-texto-terciario">
               {texto(linea.piezas, 3)} ud → {texto(linea.cantidad, 3)} {UNIDAD[linea.unidad] ?? linea.unidad}

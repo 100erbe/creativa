@@ -2,6 +2,7 @@
 
 import { CAMPO } from "@/components/ui/panel-busqueda";
 import { cn } from "@/lib/cn";
+import { alcancesDeProducto } from "@/lib/cambio-alcance";
 
 export type Alcance = "fabricacion" | "instalacion" | "fabricacion_instalacion";
 
@@ -39,6 +40,8 @@ export type SituacionCliente = {
 
 export type Linea = {
   id: number;
+  /** Tipos (alcances) a los que se puede cambiar la línea. */
+  alcances: Alcance[];
   descripcion: string;
   artista: string | null;
   alcance: string;
@@ -133,10 +136,7 @@ export function normalizar(t: string) {
 }
 
 export function alcancesDe(p: ProductoCatalogo): Alcance[] {
-  if (p.fabricacion && p.instalacion) return ["fabricacion_instalacion", "fabricacion", "instalacion"];
-  if (p.fabricacion) return ["fabricacion"];
-  if (p.instalacion) return ["instalacion"];
-  return ["fabricacion_instalacion"];
+  return alcancesDeProducto(p.fabricacion, p.instalacion);
 }
 
 export function calcularCantidadLocal(
