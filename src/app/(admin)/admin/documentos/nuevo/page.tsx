@@ -8,6 +8,7 @@ import { PasoLineas, type ProductoCatalogo, type SituacionCliente } from "./paso
 import { PasoCampana } from "./paso-campana";
 import type { TipoNuevoDocumento } from "./acciones";
 import { esDocumentoEditable } from "@/lib/documentos";
+import { ALCANCES_LINEA, alcancesDeProducto, type AlcanceLinea } from "@/lib/cambio-alcance";
 import { esGeometriaZona, esTipoUbicacion, type TipoUbicacion } from "@/lib/mapa/zonas";
 
 export const dynamic = "force-dynamic";
@@ -200,7 +201,7 @@ export default async function PaginaNuevoDocumento({
     supabase
       .from("lineas_documento")
       .select(
-        "id, descripcion, artista, alcance, piezas, cantidad, unidad, precio_unitario, precio_fabricacion, precio_instalacion, recargo_acabados, descuento_pct, importe, coste_unitario, coste_fabricacion, coste_instalacion",
+        "id, producto_id, descripcion, artista, alcance, piezas, cantidad, unidad, precio_unitario, precio_fabricacion, precio_instalacion, recargo_acabados, descuento_pct, importe, coste_unitario, coste_fabricacion, coste_instalacion",
       )
       .eq("documento_id", documentoId)
       .order("orden"),
@@ -289,12 +290,20 @@ export default async function PaginaNuevoDocumento({
     })
     .sort((a, b) => a.ordenCategoria - b.ordenCategoria || a.nombre.localeCompare(b.nombre));
 
+  // Tipos que admite cada línea: los del artículo del catálogo; una línea libre (o de un artículo inactivo) admite los tres.
+  const porProducto = new Map(catalogo.map((p) => [p.id, p]));
+  const alcancesLinea = (productoId: number | null): AlcanceLinea[] => {
+    const p = productoId == null ? undefined : porProducto.get(productoId);
+    return p ? alcancesDeProducto(p.fabricacion, p.instalacion) : ALCANCES_LINEA;
+  };
+
   return (
     <PasoLineas
       documento={cabecera}
       situacionCliente={situacionCliente}
       lineas={(lineas ?? []).map((l) => ({
         id: l.id,
+        alcances: alcancesLinea(l.producto_id),
         descripcion: l.descripcion,
         artista: l.artista,
         alcance: l.alcance,

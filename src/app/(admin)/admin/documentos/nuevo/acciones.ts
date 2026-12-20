@@ -23,7 +23,8 @@ import {
   type TipoUbicacion,
 } from "@/lib/mapa/zonas";
 import { accion, desenvolver } from "@/lib/accion";
-import { cuentaCobroPorDefecto, esDocumentoEditable, formaPagoPorDefecto } from "@/lib/documentos";
+import { ETIQUETA_ALCANCE, cuentaCobroPorDefecto, esDocumentoEditable, formaPagoPorDefecto } from "@/lib/documentos";
+import { ALCANCES_LINEA, calcularCambioAlcance, type TarifaPartes } from "@/lib/cambio-alcance";
 import { guardarProducto } from "../../catalogo/acciones";
 
 type Alcance = Database["public"]["Enums"]["alcance_servicio"];
@@ -632,6 +633,106 @@ export const actualizarLinea = accion(async (
   const { error } = await supabase
     .from("lineas_documento")
     .update(payload)
+    .eq("id", lineaId)
+    .eq("documento_id", documentoId);
+  if (error) throw new Error(error.message);
+  refrescar(documentoId);
+});
+
+/**
+ * Cambia el alcance (Fabricación / Instalación / Fabr. & Instal.) de una línea de un documento editable.
+ * Los precios y costes se reajustan con `calcularCambioAlcance` (la parte que falta sale de la tarifa).
+ */
+export const cambiarAlcanceLinea = accion(async (documentoId: number, lineaId: number, alcance: Alcance) => {
+  await exigirAdmin();
+  if (!ALCANCES_LINEA.includes(alcance)) throw new Error("Tipo de línea no válido.");
+  const supabase = await createClient();
+
+  const { data: doc } = await supabase
+    .from("documentos")
+    .select("tipo, estado, cliente_id")
+    .eq("id", documentoId)
+    .maybeSingle();
+  if (!doc) throw new Error("No se ha encontrado el documento.");
+  if (!esDocumentoEditable(doc.tipo, doc.estado)) {
+    throw new Error("Solo se pueden modificar líneas de un borrador o presupuesto abierto.");
+  }
+
+  const { data: linea } = await supabase
+    .from("lineas_documento")
+    .select(
+      "alcance, producto_id, formato_id, cantidad, precio_unitario, precio_fabricacion, precio_instalacion, coste_unitario, coste_fabricacion, coste_instalacion",
+    )
+    .eq("id", lineaId)
+    .eq("documento_id", documentoId)
+    .maybeSingle();
+  if (!linea) throw new Error("No se ha encontrado la línea.");
+  if (linea.alcance === alcance) return;
+
+  const tarifa: TarifaPartes = {
+    precioFabricacion: null,
+    precioInstalacion: null,
+    costeFabricacion: null,
+    costeInstalacion: null,
+  };
+
+  if (linea.producto_id != null) {
+    const productoId = linea.producto_id;
+    const { data: producto } = await supabase
+      .from("productos")
+      .select("permite_fabricacion, permite_instalacion")
+      .eq("id", productoId)
+      .maybeSingle();
+    if (producto) {
+      const conFab = alcance !== "instalacion";
+      const conInst = alcance !== "fabricacion";
+      if ((conFab && !producto.permite_fabricacion) || (conInst && !producto.permite_instalacion)) {
+        throw new Error(`Este artículo no admite «${ETIQUETA_ALCANCE[alcance] ?? alcance}».`);
+      }
+    }
+    // p_formato admite null en la BD aunque los tipos generados digan number.
+    const formato = linea.formato_id as number;
+    const precioDe = (parte: "fabricacion" | "instalacion") =>
+      supabase.rpc("precio_unitario", {
+        p_producto: productoId,
+        p_formato: formato,
+        p_cliente: doc.cliente_id,
+        p_cantidad: Number(linea.cantidad),
+        p_alcance: parte,
+      });
+    const costeDe = (parte: "fabricacion" | "instalacion") =>
+      supabase.rpc("coste_unitario_catalogo", { p_producto: productoId, p_formato: formato, p_alcance: parte });
+    const [pFab, pInst, cFab, cInst] = await Promise.all([
+      precioDe("fabricacion"),
+      precioDe("instalacion"),
+      costeDe("fabricacion"),
+      costeDe("instalacion"),
+    ]);
+    const n = (v: unknown) => (v == null ? null : Number(v));
+    tarifa.precioFabricacion = pFab.error ? null : n(pFab.data);
+    tarifa.precioInstalacion = pInst.error ? null : n(pInst.data);
+    tarifa.costeFabricacion = cFab.error ? null : n(cFab.data);
+    tarifa.costeInstalacion = cInst.error ? null : n(cInst.data);
+  }
+
+  const num = (v: number | null) => (v == null ? null : Number(v));
+  const cambios = calcularCambioAlcance(
+    {
+      alcance: linea.alcance,
+      precio_unitario: Number(linea.precio_unitario),
+      precio_fabricacion: num(linea.precio_fabricacion),
+      precio_instalacion: num(linea.precio_instalacion),
+      coste_unitario: num(linea.coste_unitario),
+      coste_fabricacion: num(linea.coste_fabricacion),
+      coste_instalacion: num(linea.coste_instalacion),
+    },
+    alcance,
+    tarifa,
+  );
+
+  const { error } = await supabase
+    .from("lineas_documento")
+    .update(cambios)
     .eq("id", lineaId)
     .eq("documento_id", documentoId);
   if (error) throw new Error(error.message);
