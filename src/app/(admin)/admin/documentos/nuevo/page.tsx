@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { articulosDeDocumento } from "@/lib/campanas/articulos";
 import { resumirCobrosPendientes } from "@/lib/cobros-pendientes";
@@ -85,6 +86,11 @@ export default async function PaginaNuevoDocumento({
         </a>
       </p>
     );
+  }
+
+  // Rectificativa: cliente y campaña son los de la factura rectificada, solo se editan las líneas.
+  if (doc.tipo === "rectificativa" && (paso === "cliente" || paso === "campana")) {
+    redirect(`/admin/documentos/nuevo?documento=${doc.id}`);
   }
 
   const cliente = Array.isArray(doc.clientes) ? doc.clientes[0] : doc.clientes;
