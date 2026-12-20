@@ -39,6 +39,8 @@ export function PasoLineas({
   const router = useRouter();
   const etiquetaTipo = ETIQUETA_TIPO[documento.tipo] ?? "Documento";
   const esEmitido = documento.estado !== "borrador";
+  // Rectificativa: cliente y campaña vienen de la factura, así que de aquí se vuelve o se pasa a revisar y emitir.
+  const esRectificativa = documento.tipo === "rectificativa";
   const desgloseMargen = documento.desglosar_fab_inst
     ? resumirMargenDesglosado(lineas, documento.descuento_global_pct)
     : null;
@@ -76,7 +78,7 @@ export function PasoLineas({
         )}
       </div>
 
-      <PasosDocumento actual={2} documentoId={documento.id} />
+      <PasosDocumento actual={2} documentoId={documento.id} tipo={documento.tipo} />
 
       <div className="flex flex-col gap-esp6 xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-esp4">
@@ -173,7 +175,13 @@ export function PasoLineas({
               <Boton
                 variante="secundario"
                 className="ml-auto md:ml-0"
-                onClick={() => router.push(`/admin/documentos/nuevo?documento=${documento.id}&paso=cliente`)}
+                onClick={() =>
+                  router.push(
+                    esRectificativa
+                      ? `/admin/documentos/${documento.id}`
+                      : `/admin/documentos/nuevo?documento=${documento.id}&paso=cliente`,
+                  )
+                }
               >
                 Atrás
               </Boton>
@@ -182,7 +190,7 @@ export function PasoLineas({
                 disabled={lineas.length === 0}
                 onClick={() =>
                   router.push(
-                    esEmitido
+                    esEmitido || esRectificativa
                       ? `/admin/documentos/${documento.id}`
                       : `/admin/documentos/nuevo?documento=${documento.id}&paso=campana`,
                   )

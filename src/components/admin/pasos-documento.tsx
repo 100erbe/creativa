@@ -11,18 +11,31 @@ const PASOS: Paso[] = [
   { numero: 4, etiqueta: "Revisar y emitir", ruta: (id) => `/admin/documentos/${id}` },
 ];
 
-/** Indicador de pasos del asistente. Con `documentoId` cada paso es un enlace. */
-export function PasosDocumento({ actual, documentoId }: { actual: number; documentoId?: number }) {
-  const pasoActual = PASOS.find((p) => p.numero === actual);
+/**
+ * Indicador de pasos del asistente. Con `documentoId` cada paso es un enlace.
+ * Las rectificativas solo tienen «Artículos» y «Revisar y emitir»: cliente y campaña vienen de la factura.
+ */
+export function PasosDocumento({
+  actual,
+  documentoId,
+  tipo,
+}: {
+  actual: number;
+  documentoId?: number;
+  tipo?: string;
+}) {
+  const pasos = tipo === "rectificativa" ? PASOS.filter((p) => p.numero === 2 || p.numero === 4) : PASOS;
+  const pasoActual = pasos.find((p) => p.numero === actual);
+  const posicion = (numero: number) => pasos.findIndex((p) => p.numero === numero) + 1;
   return (
     <>
       {/* Móvil: "Paso 2 de 4" + barra de 4 segmentos (los pasos hechos son enlaces). */}
       <div className="flex flex-col gap-esp2 md:hidden">
         <p className="text-sm font-medium text-texto-primario">
-          Paso {actual} de {PASOS.length} · <span className="text-texto-marca">{pasoActual?.etiqueta}</span>
+          Paso {posicion(actual)} de {pasos.length} · <span className="text-texto-marca">{pasoActual?.etiqueta}</span>
         </p>
         <div className="flex gap-1.5">
-          {PASOS.map((paso) => {
+          {pasos.map((paso) => {
             const barra = (
               <span
                 className={cn(
@@ -51,7 +64,7 @@ export function PasosDocumento({ actual, documentoId }: { actual: number; docume
         </div>
       </div>
     <div className="hidden flex-wrap items-center gap-esp3 md:flex">
-      {PASOS.map((paso, i) => {
+      {pasos.map((paso, i) => {
         const estado = paso.numero < actual ? "hecho" : paso.numero === actual ? "actual" : "pendiente";
         const contenido = (
           <div className="flex items-center gap-esp2">
@@ -63,7 +76,7 @@ export function PasosDocumento({ actual, documentoId }: { actual: number; docume
                 estado === "pendiente" && "border border-borde-campo bg-fondo-superficie text-texto-terciario",
               )}
             >
-              {estado === "hecho" ? <Icono nombre="check" size={14} /> : paso.numero}
+              {estado === "hecho" ? <Icono nombre="check" size={14} /> : i + 1}
             </div>
             <span
               className={cn(
@@ -85,7 +98,7 @@ export function PasosDocumento({ actual, documentoId }: { actual: number; docume
             ) : (
               contenido
             )}
-            {i < PASOS.length - 1 && (
+            {i < pasos.length - 1 && (
               <div
                 className={cn(
                   "hidden h-0.5 w-10 rounded-completo sm:block",

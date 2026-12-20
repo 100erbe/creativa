@@ -366,7 +366,7 @@ export default async function PaginaDocumento({
         <>
         {esBorrador && (
           <div className="py-esp2">
-            <PasosDocumento actual={4} documentoId={doc.id} />
+            <PasosDocumento actual={4} documentoId={doc.id} tipo={doc.tipo} />
           </div>
         )}
         <div className="flex flex-wrap items-center gap-esp3">
