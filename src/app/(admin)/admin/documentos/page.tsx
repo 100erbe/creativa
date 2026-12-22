@@ -315,7 +315,7 @@ export default async function PaginaDocumentos({
           <>
             <PestanasEnlace
               etiqueta="Modo de visualización"
-              className="md:!w-[200px]"
+              className="!w-[190px]"
               opciones={[
                 {
                   href: enlace(actual, { vista: "", pagina: "" }),
