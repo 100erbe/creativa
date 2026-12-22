@@ -315,7 +315,7 @@ export default async function PaginaDocumentos({
           <>
             <PestanasEnlace
               etiqueta="Modo de visualización"
-              className="w-[200px]"
+              className="md:!w-[200px]"
               opciones={[
                 {
                   href: enlace(actual, { vista: "", pagina: "" }),
@@ -541,14 +541,15 @@ export default async function PaginaDocumentos({
           ))}
         </div>
       ) : (
+        // Columnas solo desde xl: a 1024 px, con la barra lateral, dejaban sin sitio al número y al cliente.
         <Tarjeta disposicion="libre" relleno="ninguno" className="overflow-hidden">
-          <div className="hidden items-center gap-esp4 border-b border-borde-default bg-fondo-sutil/70 px-esp6 py-esp2 text-etiqueta uppercase text-texto-secundario lg:flex">
+          <div className="hidden items-center gap-esp4 border-b border-borde-default bg-fondo-sutil/70 px-esp6 py-esp2 text-etiqueta uppercase text-texto-secundario xl:flex">
             <span className="flex-1">Documento y cliente</span>
-            <span className="w-[100px]">Tipo</span>
-            <span className="w-[100px]">Fecha</span>
+            <span className="w-[90px]">Tipo</span>
+            <span className="w-[90px]">Fecha</span>
             <span className="w-[130px]">Vencimiento / Creado</span>
             <span className="w-[115px] text-right">Importe</span>
-            <span className="w-[175px] text-right">Estado</span>
+            <span className="w-[155px] text-right">Estado</span>
           </div>
           <div className="flex flex-col divide-y divide-borde-default">
             {filasEnriquecidas.map((d) => {
@@ -591,42 +592,45 @@ export default async function PaginaDocumentos({
                 <Ocultable key={d.id} clave={`documento:${d.id}`}>
                 <Link
                   href={`/admin/documentos/${d.id}`}
-                  className={`grid grid-cols-[1fr_auto] items-center gap-x-esp3 gap-y-1.5 px-esp4 py-esp3 transition-colors duration-rapida ease-suave md:px-esp6 lg:flex lg:gap-esp4 ${
+                  className={`grid grid-cols-[1fr_auto] items-center gap-x-esp3 gap-y-1.5 px-esp4 py-esp3 transition-colors duration-rapida ease-suave md:px-esp6 xl:flex xl:gap-esp4 ${
                     es90
                       ? "border-l-4 border-l-borde-critico bg-fondo-critico-sutil/45 hover:bg-fondo-critico-sutil/75"
                       : "hover:bg-fondo-sutil/60"
                   }`}
                 >
                   <div
-                    className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg lg:flex ${
+                    className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg xl:flex ${
                       es90 ? "bg-fondo-critico text-texto-inverso" : "bg-fondo-sutil text-icono-default"
                     }`}
                   >
                     <Icono nombre={es90 ? "alerta" : "documentos"} size={18} />
                   </div>
-                  <div className="min-w-0 lg:flex-1">
+                  <div className="min-w-0 xl:flex-1">
                     <p className="truncate text-sm font-semibold text-texto-primario">
                       {d.numero_completo ?? `${ETIQUETA_TIPO[d.tipo] ?? d.tipo} (borrador)`}
                       {d.version > 1 && <span className="font-normal text-texto-terciario"> · v{d.version}</span>}
                     </p>
                     <p className="truncate text-xs text-texto-terciario">
                       {d.nombreCliente}
-                      <span className="lg:hidden">
+                      <span className="xl:hidden">
                         {" · "}
                         {ETIQUETA_TIPO[d.tipo] ?? d.tipo}
                         {" · "}
                         {fechaMedia(d.fecha)}
+                        {d.cobroDoc?.fecha_vencimiento && cobroEstado && cobroEstado !== "cobrada" && (
+                          <span className="hidden lg:inline"> · Vence {fechaMedia(d.cobroDoc.fecha_vencimiento)}</span>
+                        )}
                       </span>
                     </p>
                   </div>
-                  <span className="hidden w-[100px] text-xs text-texto-terciario lg:block">
+                  <span className="hidden w-[90px] text-xs text-texto-terciario xl:block">
                     {ETIQUETA_TIPO[d.tipo] ?? d.tipo}
                   </span>
-                  <span className="tabular-nums hidden w-[100px] text-xs text-texto-terciario lg:block">
+                  <span className="tabular-nums hidden w-[90px] text-xs text-texto-terciario xl:block">
                     {fechaMedia(d.fecha)}
                   </span>
                   <span
-                    className="tabular-nums hidden w-[130px] text-xs text-texto-terciario lg:block"
+                    className="tabular-nums hidden w-[130px] text-xs text-texto-terciario xl:block"
                     title="Vencimiento o fecha de creación"
                   >
                     {d.cobroDoc?.fecha_vencimiento && cobroEstado && cobroEstado !== "cobrada" ? (
@@ -645,9 +649,9 @@ export default async function PaginaDocumentos({
                       </>
                     )}
                   </span>
-                  <div className="text-right lg:w-[115px]">
+                  <div className="text-right xl:w-[115px]">
                     <span
-                      className={`tabular-nums block whitespace-nowrap text-sm font-bold lg:font-medium ${
+                      className={`tabular-nums block whitespace-nowrap text-sm font-bold xl:font-medium ${
                         es90 ? "text-texto-critico" : "text-texto-primario"
                       }`}
                     >
@@ -659,7 +663,7 @@ export default async function PaginaDocumentos({
                       </span>
                     )}
                   </div>
-                  <div className="col-span-2 flex items-center justify-between gap-esp2 pt-0.5 lg:col-span-1 lg:w-[175px] lg:flex-col lg:items-end lg:gap-1 lg:pt-0">
+                  <div className="col-span-2 flex items-center justify-between gap-esp2 pt-0.5 xl:col-span-1 xl:w-[155px] xl:flex-col xl:items-end xl:gap-1 xl:pt-0">
                     {es90 ? (
                       <Insignia tono="critico" solido>
                         90+ días · {d.aging!.diasVencido}d
