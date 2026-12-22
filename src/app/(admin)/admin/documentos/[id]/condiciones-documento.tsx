@@ -24,6 +24,8 @@ import { guardarCabecera } from "./acciones";
 import { CAMPO } from "@/components/ui/panel-busqueda";
 import { desenvolver } from "@/lib/accion";
 import { useAccion } from "@/lib/use-accion";
+import { useCambiosPendientes } from "@/lib/cambios-pendientes";
+import { leerNumero } from "@/lib/numeros";
 import { hoyEnEspana } from "@/lib/redondeo";
 
 // Fecha de hoy en España (antes era la de UTC: de 0 a 2 h salía el día anterior).
@@ -243,7 +245,7 @@ export function CondicionesDocumento({
   const [notas, setNotas] = useState(inicial.notasCliente ?? "");
   const [liquidacion, setLiquidacion] = useState<LiquidacionAbono>(inicial.liquidacionAbono ?? "compensacion");
 
-  const num = (v: string) => (v.trim() === "" ? 0 : Number(v.replace(",", ".")));
+  const num = (v: string) => (v.trim() === "" ? 0 : leerNumero(v));
   const area =
     "rounded-lg border border-borde-campo bg-fondo-superficie px-esp3 py-esp2 text-base text-texto-primario outline-none focus:border-borde-foco md:text-sm";
   const etiqueta = "flex flex-col gap-1 text-xs font-medium text-texto-secundario";
@@ -292,6 +294,17 @@ export function CondicionesDocumento({
     datos.notasCliente.trim() === (inicial.notasCliente ?? "") &&
     (!abono || liquidacion === inicial.liquidacionAbono);
   const claveDatos = JSON.stringify(datos);
+  // Al salir de la página se guarda solo lo que ha cambiado la persona: la forma de pago propuesta en un
+  // borrador que no tiene también difiere de lo guardado, pero no es un cambio suyo.
+  const [claveReferencia, setClaveReferencia] = useState(claveDatos);
+  useEffect(() => {
+    if (sinCambios) setClaveReferencia(claveDatos);
+  }, [sinCambios, claveDatos]);
+  useCambiosPendientes(!sinCambios && claveDatos !== claveReferencia, {
+    guardar: async () => {
+      await desenvolver(guardarCabecera(documentoId, datos));
+    },
+  });
 
   // Se avisa a «Emitir» de que hay cambios por guardar y de si falta la forma de pago.
   const contexto = useContext(ContextoCondiciones);

@@ -15,6 +15,8 @@ import { eliminarOptimista } from "@/lib/eliminacion-optimista";
 import { desenvolver } from "@/lib/accion";
 import { confirmar } from "@/components/ui/dialogos";
 import { useAccion } from "@/lib/use-accion";
+import { puedeSalir } from "@/lib/cambios-pendientes";
+import { fechaMedia } from "@/lib/formato";
 import { BotonCompartir } from "./boton-compartir";
 import { EnviarEmailDocumento } from "./enviar-email";
 import { hoy, ContextoCondiciones } from "./condiciones-documento";
@@ -46,6 +48,7 @@ export function AccionesDocumento({
   vencido = false,
   avisoEmision = null,
   facturaImportada = false,
+  clienteSinNif = null,
 }: {
   documentoId: number;
   tipo: string;
@@ -68,6 +71,8 @@ export function AccionesDocumento({
   avisoEmision?: string | null;
   /** Factura que viene de la importación (Excel/PDF): sus líneas pueden no sumar su total. */
   facturaImportada?: boolean;
+  /** Factura o rectificativa en borrador cuyo cliente no tiene NIF en su ficha. */
+  clienteSinNif?: { id: number } | null;
 }) {
   const { router, pendiente, error, ejecutar } = useAccion();
   const condiciones = useContext(ContextoCondiciones);
@@ -91,6 +96,10 @@ export function AccionesDocumento({
 
   const esBorrador = estado === "borrador";
   const emitido = !esBorrador && estado !== "anulado";
+  // Las facturas van en orden de fecha dentro de cada año y no se anulan: una fecha futura bloquea las anteriores.
+  const fechaHoy = hoy();
+  const fechaFutura = esBorrador && (tipo === "factura" || tipo === "rectificativa") && fecha > fechaHoy;
+  const otroAnio = fecha.slice(0, 4) !== fechaHoy.slice(0, 4);
   // Presupuesto todavía en juego (ni facturado, ni sustituido, ni anulado).
   const presupuestoVivo = tipo === "presupuesto" && ESTADOS_SEGUIMIENTO.includes(estado);
   const puedeOfrecerEnviado = tipo === "presupuesto" && estado === "emitido";
@@ -106,6 +115,7 @@ export function AccionesDocumento({
           ? "La validez de este presupuesto ya ha vencido. ¿Convertirlo en factura igualmente?"
           : null;
     if (aviso && !(await confirmar(aviso))) return;
+    if (!(await puedeSalir())) return;
     ejecutar(async () => {
       const nuevo = await desenvolver(convertirDocumento(documentoId, "factura"));
       router.push(`/admin/documentos/${nuevo}`);
@@ -211,6 +221,33 @@ export function AccionesDocumento({
             </div>
           )}
 
+          {clienteSinNif && (
+            <div role="alert" className="flex flex-col gap-esp2 rounded-md border border-borde-aviso bg-fondo-aviso-sutil px-esp3 py-esp3">
+              <p className="text-xs font-medium text-texto-primario">
+                El cliente no tiene NIF en su ficha y {tipo === "factura" ? "la factura" : "la rectificativa"} saldrá sin él.
+                Una vez emitida no se puede añadir.
+              </p>
+              <Link
+                href={`/admin/clientes/${clienteSinNif.id}/editar`}
+                className="w-fit text-xs font-medium text-texto-marca hover:underline"
+              >
+                Añadir el NIF en la ficha del cliente
+              </Link>
+            </div>
+          )}
+
+          {fechaFutura && (
+            <div role="alert" className="rounded-md border border-borde-aviso bg-fondo-aviso-sutil px-esp3 py-esp3">
+              <p className="text-xs font-medium text-texto-primario">
+                {fechaMedia(fecha)} es una fecha futura.{" "}
+                {otroAnio
+                  ? `Se abrirá la numeración de ${fecha.slice(0, 4)}`
+                  : `Después no podrás emitir otras ${tipo === "factura" ? "facturas" : "rectificativas"} con una fecha anterior a esa`}
+                , y {tipo === "factura" ? "una factura emitida" : "una rectificativa emitida"} no se puede anular.
+              </p>
+            </div>
+          )}
+
           {!confirmarEmision || faltaFormaPago ? (
             <Boton onClick={() => setConfirmarEmision(true)} disabled={pendiente || faltaFormaPago}>
               <Icono nombre="check" size={16} />
@@ -264,7 +301,7 @@ export function AccionesDocumento({
                     })
                   }
                 >
-                  {avisoEmision ? "Emitir igualmente" : "Sí, emitir"}
+                  {avisoEmision || clienteSinNif || fechaFutura ? "Emitir igualmente" : "Sí, emitir"}
                 </Boton>
                 <Boton tamano="s" variante="secundario" onClick={() => setConfirmarEmision(false)}>
                   Cancelar
@@ -275,7 +312,9 @@ export function AccionesDocumento({
 
           <Boton
             variante="secundario"
-            onClick={() => router.push(`/admin/documentos/nuevo?documento=${documentoId}`)}
+            onClick={async () => {
+              if (await puedeSalir()) router.push(`/admin/documentos/nuevo?documento=${documentoId}`);
+            }}
           >
             Editar líneas
           </Boton>
@@ -499,6 +538,8 @@ export function AccionesDocumento({
         disabled={pendiente}
         onClick={() =>
           ejecutar(async () => {
+            // Antes de duplicar: la copia tiene que llevar también lo cambiado en «Condiciones».
+            if (!(await puedeSalir())) return;
             const nuevo = await desenvolver(duplicarDocumento(documentoId));
             router.push(`/admin/documentos/${nuevo}`);
           })

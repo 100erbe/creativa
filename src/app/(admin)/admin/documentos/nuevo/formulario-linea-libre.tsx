@@ -12,6 +12,7 @@ import type { Alcance, Cabecera, CategoriaOpcion } from "./lineas-comun";
 import { InsigniaMargen } from "@/components/ui/insignia-margen";
 import { baseNetaLinea, calcularMargen } from "@/lib/margen";
 import { useMargenesVisibles } from "@/lib/margenes-visibles";
+import { useCambiosPendientes } from "@/lib/cambios-pendientes";
 
 export function FormularioLineaLibre({
   documento,
@@ -62,6 +63,11 @@ export function FormularioLineaLibre({
     importe != null && costeLinea != null
       ? calcularMargen(baseNetaLinea(importe, documento.descuento_global_pct), costeLinea)
       : null;
+
+  useCambiosPendientes(descripcion.trim() !== "" || precio.trim() !== "", {
+    mensaje: `«${descripcion.trim() || "El concepto"}» no se ha añadido al documento.\nPulsa «Cancelar» y luego «Añadir» para incluirlo, o sigue sin él.`,
+    aceptar: "Seguir sin añadirlo",
+  });
 
   function anadir() {
     setError(null);

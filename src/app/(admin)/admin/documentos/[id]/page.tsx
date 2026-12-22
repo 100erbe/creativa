@@ -881,6 +881,11 @@ export default async function PaginaDocumento({
                       : null
               }
               facturaImportada={doc.tipo === "factura" && !!doc.origen_datos}
+              clienteSinNif={
+                esBorrador && (doc.tipo === "factura" || esRectificativa) && !cliente?.numero_documento?.trim()
+                  ? { id: doc.cliente_id }
+                  : null
+              }
             />
             {(enviosEmail ?? []).length > 0 && (
               <div className="flex flex-col gap-esp1 border-t border-borde-default pt-esp3">

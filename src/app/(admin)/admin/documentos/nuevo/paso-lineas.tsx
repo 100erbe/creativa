@@ -16,6 +16,7 @@ import { FormularioArticulo } from "./formulario-articulo";
 import { Tarjeta } from "@/components/ui/tarjeta";
 import { BloqueMargen } from "@/components/ui/bloque-margen";
 import { resumirMargen } from "@/lib/margen";
+import { puedeSalir } from "@/lib/cambios-pendientes";
 import { resumirMargenDesglosado } from "@/lib/desglose-fab-inst";
 
 export type { Cabecera, SituacionCliente, ProductoCatalogo, CategoriaOpcion };
@@ -37,6 +38,10 @@ export function PasoLineas({
   recientes: Reciente[];
 }) {
   const router = useRouter();
+  // Con un artículo a medio añadir se pregunta antes de cambiar de paso.
+  const irA = async (ruta: string) => {
+    if (await puedeSalir()) router.push(ruta);
+  };
   const etiquetaTipo = ETIQUETA_TIPO[documento.tipo] ?? "Documento";
   const esEmitido = documento.estado !== "borrador";
   // Rectificativa: cliente y campaña vienen de la factura, así que de aquí se vuelve o se pasa a revisar y emitir.
@@ -176,7 +181,7 @@ export function PasoLineas({
                 variante="secundario"
                 className="ml-auto md:ml-0"
                 onClick={() =>
-                  router.push(
+                  irA(
                     esRectificativa
                       ? `/admin/documentos/${documento.id}`
                       : `/admin/documentos/nuevo?documento=${documento.id}&paso=cliente`,
@@ -189,7 +194,7 @@ export function PasoLineas({
                 className="md:flex-1"
                 disabled={lineas.length === 0}
                 onClick={() =>
-                  router.push(
+                  irA(
                     esEmitido || esRectificativa
                       ? `/admin/documentos/${documento.id}`
                       : `/admin/documentos/nuevo?documento=${documento.id}&paso=campana`,

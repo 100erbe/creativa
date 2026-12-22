@@ -20,6 +20,7 @@ import {
 import { useAccion } from "@/lib/use-accion";
 import { eliminarOptimista } from "@/lib/eliminacion-optimista";
 import { atraparFoco } from "@/lib/trampa-foco";
+import { leerNumero } from "@/lib/numeros";
 
 export type ArticuloModalData = {
   id: number;
@@ -118,13 +119,13 @@ function FormularioDetallesPunto({
         .reduce((t, otro) => t + (otro.piezas ?? 0), 0)
     : 0;
   const restantes = articuloElegido
-    ? articuloElegido.piezas - repartidasOtros - (Number(piezas.replace(",", ".")) || 0)
+    ? articuloElegido.piezas - repartidasOtros - (leerNumero(piezas) || 0)
     : 0;
 
   function enviar(e: React.FormEvent) {
     e.preventDefault();
     onLimpiarError();
-    const nPiezas = piezas.trim() === "" ? null : Number(piezas.replace(",", "."));
+    const nPiezas = piezas.trim() === "" ? null : leerNumero(piezas);
     onGuardar({
       tipoSoporte,
       lineaId: lineaId ? Number(lineaId) : null,

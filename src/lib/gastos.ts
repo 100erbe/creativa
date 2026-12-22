@@ -1,5 +1,6 @@
 import type { TonoInsignia } from "@/lib/tipos-ui";
 import { redondearCentimos } from "@/lib/redondeo";
+import { leerNumero } from "@/lib/numeros";
 
 export const TIPOS_GASTO = ["deducible", "menor"] as const;
 export type TipoGasto = (typeof TIPOS_GASTO)[number];
@@ -138,6 +139,6 @@ export function calcularIva(total: number, ivaPct: number) {
 /** "145,20" o "145.20" → 145.2; null si no es un número. */
 export function aNumero(texto: string | null | undefined): number | null {
   if (texto == null || texto.trim() === "") return null;
-  const n = Number(texto.trim().replace(/\s/g, "").replace(",", "."));
+  const n = leerNumero(texto);
   return Number.isFinite(n) ? n : null;
 }
