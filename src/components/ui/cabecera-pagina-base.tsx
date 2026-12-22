@@ -32,13 +32,13 @@ export function CabeceraPaginaBase({
     <header className={cn("flex flex-col gap-esp2", className)}>
       {antes}
       <div className="flex flex-wrap items-center gap-esp3">
-        {/* Con ancho mínimo desde md: si no caben, las acciones bajan de línea en vez de tapar el título. */}
-        <div className="min-w-0 flex-1 md:basis-56">
+        {/* Con ancho mínimo: si no caben, las acciones bajan de línea en vez de tapar el título. */}
+        <div className="min-w-0 flex-1 basis-36 md:basis-56">
           <h1 className="text-2xl font-bold text-texto-primario md:text-titulo-pagina">{titulo}</h1>
           {subtitulo && <p className="mt-esp1 text-pretty text-cuerpo text-texto-secundario">{subtitulo}</p>}
         </div>
         {(conAvisos || acciones) && (
-          <div className="flex shrink-0 flex-wrap items-center gap-esp3">
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-esp3">
             {conAvisos && (
               <Campana
                 conEtiqueta

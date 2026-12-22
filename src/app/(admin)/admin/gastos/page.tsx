@@ -306,7 +306,7 @@ export default async function PaginaGastos({ searchParams }: { searchParams: Pro
             activa: trimestre === t.n,
           }))}
         />
-        <form action="/admin/gastos" className="ml-auto flex items-center gap-esp2">
+        <form action="/admin/gastos" className="ml-auto flex w-full items-center gap-esp2 sm:w-auto">
           {Object.entries({ ...actual, q: "" }).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
           <BuscadorAdmin
             key={filtros.q ?? ""}
@@ -315,7 +315,7 @@ export default async function PaginaGastos({ searchParams }: { searchParams: Pro
             defaultValue={filtros.q ?? ""}
             placeholder="Concepto, proveedor, código…"
             ariaLabel="Buscar gastos"
-            classNameContenedor="w-[260px]"
+            classNameContenedor="min-w-0 flex-1 sm:w-[260px] sm:flex-none"
             className="h-9 w-full rounded-lg border border-borde-campo bg-fondo-superficie pr-esp3 text-sm text-texto-primario outline-none focus:border-borde-foco"
           />
           <Boton type="submit" variante="secundario">

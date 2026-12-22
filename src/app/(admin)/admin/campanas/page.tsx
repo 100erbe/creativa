@@ -112,7 +112,7 @@ export default async function PaginaCampanas({
           <>
             <PestanasEnlace
               etiqueta="Modo de visualización"
-              className="w-[200px]"
+              className="!w-[190px]"
               opciones={[
                 {
                   href: urlCampanas({ estado, vista: "lista" }),
