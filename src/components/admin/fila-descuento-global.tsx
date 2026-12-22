@@ -5,13 +5,12 @@ import { useRouter } from "next/navigation";
 import { Icono } from "@/components/ui/iconos";
 import { cn } from "@/lib/cn";
 import { desenvolver } from "@/lib/accion";
+import { leerNumero } from "@/lib/numeros";
 import { guardarDescuentoGlobal } from "@/app/(admin)/admin/documentos/[id]/acciones";
 
 /** «12,5» / «1.234,56» / «12.5» → número; vacío → NaN. */
 function leer(valor: string) {
-  const t = valor.trim().replace(/\s|€|%|−|-/g, "");
-  if (t === "") return NaN;
-  return Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  return leerNumero(valor.replace(/−|-/g, ""));
 }
 
 function escribir(valor: number, decimales = 2) {

@@ -3,6 +3,7 @@
 import { CAMPO } from "@/components/ui/panel-busqueda";
 import { cn } from "@/lib/cn";
 import { alcancesDeProducto } from "@/lib/cambio-alcance";
+import { leerNumero } from "@/lib/numeros";
 
 export type Alcance = "fabricacion" | "instalacion" | "fabricacion_instalacion";
 
@@ -117,12 +118,8 @@ export const UNIDAD: Record<string, string> = {
   km: "km",
 };
 
-/** "12,5" o "12.5" → 12.5 ("1.250,5" → 1250.5); vacío o inválido → NaN */
-export function num(valor: string) {
-  const t = valor.trim().replace(/\s|€|%/g, "");
-  if (t === "") return NaN;
-  return Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
-}
+/** "12,5" o "12.5" → 12.5 ("1.250,5" → 1250.5, "1.500" → 1500); vacío o inválido → NaN */
+export const num = leerNumero;
 /** Para inputs: 12.5 → "12,5" (sin separador de miles para que num() lo relea bien). */
 export function texto(valor: number, decimales = 2) {
   return Number.isFinite(valor) ? String(Math.round(valor * 10 ** decimales) / 10 ** decimales).replace(".", ",") : "";

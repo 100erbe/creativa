@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Boton, clasesBoton } from "@/components/ui/boton";
 import { atraparFoco } from "@/lib/trampa-foco";
+// Se carga aquí, en el layout raíz, para que su manejador de «atrás» vaya antes que el de Next.
+import "@/lib/vigilante-historial";
 
 // Sustituye a window.confirm / window.alert: tienen el aspecto de la app, no se bloquean en el
 // navegador del móvil instalado como PWA y no tapan la pantalla con el rótulo del navegador.

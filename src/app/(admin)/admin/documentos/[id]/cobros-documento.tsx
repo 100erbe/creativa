@@ -7,6 +7,7 @@ import { Icono } from "@/components/ui/iconos";
 import { METODOS_COBRO, type MetodoCobro } from "@/lib/documentos";
 import { registrarCobro, eliminarCobro, compensarRectificativa } from "./acciones";
 import { desenvolver } from "@/lib/accion";
+import { leerNumero } from "@/lib/numeros";
 import { eliminarOptimista, useSinOcultos } from "@/lib/eliminacion-optimista";
 import { confirmar } from "@/components/ui/dialogos";
 import { useAccion } from "@/lib/use-accion";
@@ -115,7 +116,7 @@ export function Cobros({
             e.preventDefault();
             ejecutar(async () => {
               await desenvolver(registrarCobro(documentoId, {
-                importe: Number(importe.replace(",", ".")),
+                importe: leerNumero(importe),
                 fecha,
                 metodo,
                 referencia,

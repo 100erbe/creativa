@@ -1,4 +1,4 @@
-
+import { leerNumero } from "@/lib/numeros";
 
 export type CategoriaAdmin = {
   id: number;
@@ -85,9 +85,7 @@ export function faltaCoste(p: ProductoAdmin) {
 
 /** "12,5" → 12.5; vacío → null; texto inválido → NaN */
 export function aNumero(v: string): number | null {
-  const t = v.trim().replace(/\s|€/g, "");
-  if (t === "") return null;
-  return Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  return v.trim() === "" ? null : leerNumero(v);
 }
 
 export const aTexto = (n: number | null) => (n == null ? "" : String(n).replace(".", ","));

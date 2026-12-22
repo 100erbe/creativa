@@ -22,6 +22,7 @@ import type { Cabecera } from "./paso-lineas";
 import { actualizarPunto, anadirPunto, crearCampana, eliminarPunto, moverPunto, vincularCampana } from "./acciones";
 import { desenvolver } from "@/lib/accion";
 import { useAccion } from "@/lib/use-accion";
+import { puedeSalir, useCambiosPendientes } from "@/lib/cambios-pendientes";
 import { useSinOcultos } from "@/lib/eliminacion-optimista";
 import { Tarjeta } from "@/components/ui/tarjeta";
 
@@ -68,6 +69,10 @@ export function PasoCampana({
   const campana = campanas.find((c) => c.id === documento.campana_id) ?? null;
   const etiquetaTipo = ETIQUETA_TIPO[documento.tipo] ?? "Documento";
   const esEmitido = documento.estado !== "borrador";
+  // Con una campaña escrita o elegida sin confirmar se pregunta antes de cambiar de paso («Saltar» no pregunta).
+  const irA = async (ruta: string) => {
+    if (await puedeSalir()) router.push(ruta);
+  };
 
   return (
     <div className="flex flex-col gap-esp5">
@@ -111,7 +116,7 @@ export function PasoCampana({
       )}
 
       <BarraAccion className="md:border-t md:border-borde-default md:pt-esp4">
-        <Boton variante="secundario" onClick={() => router.push(`/admin/documentos/nuevo?documento=${documento.id}`)}>
+        <Boton variante="secundario" onClick={() => irA(`/admin/documentos/nuevo?documento=${documento.id}`)}>
           Atrás
         </Boton>
         <span className="flex-1" />
@@ -121,7 +126,7 @@ export function PasoCampana({
             <span className="hidden sm:inline">, sin campaña</span>
           </Boton>
         )}
-        <Boton onClick={() => router.push(`/admin/documentos/${documento.id}`)}>Continuar</Boton>
+        <Boton onClick={() => irA(`/admin/documentos/${documento.id}`)}>Continuar</Boton>
       </BarraAccion>
     </div>
   );
@@ -134,6 +139,22 @@ function ElegirCampana({ documento, campanas }: { documento: Cabecera; campanas:
   const [fin, setFin] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [existente, setExistente] = useState("");
+
+  const escrita = [nombre, inicio, fin, descripcion].some((v) => v.trim() !== "");
+  useCambiosPendientes(
+    escrita || existente !== "",
+    escrita
+      ? {
+          mensaje:
+            "La campaña no se ha creado.\nPulsa «Cancelar» y luego «Crear campaña y marcar puntos» para guardarla, o sigue sin campaña.",
+          aceptar: "Seguir sin campaña",
+        }
+      : {
+          mensaje:
+            "La campaña elegida no se ha vinculado.\nPulsa «Cancelar» y luego «Vincular» para usarla, o sigue sin campaña.",
+          aceptar: "Seguir sin campaña",
+        },
+  );
 
   return (
     <div className="grid grid-cols-1 gap-esp4 lg:grid-cols-[1fr_320px]">

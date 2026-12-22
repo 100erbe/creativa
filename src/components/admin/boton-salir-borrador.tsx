@@ -8,6 +8,7 @@ import { eliminarOptimista } from "@/lib/eliminacion-optimista";
 import { eliminarBorrador } from "@/app/(admin)/admin/documentos/[id]/acciones";
 import { desenvolver } from "@/lib/accion";
 import { atraparFoco } from "@/lib/trampa-foco";
+import { puedeSalir } from "@/lib/cambios-pendientes";
 
 /**
  * Botón «Salir» unificado para todos los pasos del asistente de documentos.
@@ -47,12 +48,19 @@ export function BotonSalirBorrador({
     );
   }
 
-  function guardarYSalir() {
+  async function guardarYSalir() {
     setError(null);
+    if (!antesDeGuardar) {
+      // En los pasos 2 y 3 puede quedar un artículo o una campaña a medio añadir: se cierra esta
+      // ventana antes de preguntar para que no queden dos abiertas.
+      setAbierto(false);
+      if (await puedeSalir()) router.push(destino);
+      return;
+    }
     setAccionEnCurso("guardar");
     iniciar(async () => {
       try {
-        if (antesDeGuardar) await antesDeGuardar();
+        await antesDeGuardar();
         setAbierto(false);
         router.push(destino);
       } catch (e) {

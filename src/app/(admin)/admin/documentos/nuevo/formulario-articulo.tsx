@@ -15,6 +15,7 @@ import { Tarjeta } from "@/components/ui/tarjeta";
 import { InsigniaMargen } from "@/components/ui/insignia-margen";
 import { baseNetaLinea, calcularMargen, costeUnitarioCatalogo } from "@/lib/margen";
 import { useMargenesVisibles } from "@/lib/margenes-visibles";
+import { useCambiosPendientes } from "@/lib/cambios-pendientes";
 
 export function FormularioArticulo({
   documento,
@@ -320,6 +321,11 @@ export function FormularioArticulo({
       }
     });
   }
+
+  useCambiosPendientes(producto != null, {
+    mensaje: `«${producto?.nombre ?? ""}» no se ha añadido al documento.\nPulsa «Cancelar» y luego «Añadir» para incluirlo, o sigue sin él.`,
+    aceptar: "Seguir sin añadirlo",
+  });
 
   if (libre) {
     return (
